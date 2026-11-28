@@ -1,3 +1,4 @@
+import math
 from functools import lru_cache
 from pathlib import Path
 
@@ -33,13 +34,15 @@ def polar_speed(polar, twa):
 class Boat:
     """Boat state. Steered only through a target heading, so a human or an autopilot can drive it."""
 
-    def __init__(self, lat, lon, heading=0.0, turn_rate=6.0):
+    def __init__(self, lat, lon, heading=0.0, turn_rate=6.0, tau=40.0):
         self.lat, self.lon = lat, lon
         self.heading = heading % 360
         self.turn_rate = turn_rate  # deg/s
+        self.tau = tau              # speed response time in seconds (illustrative tuning value, not measured)
         self.speed = 0.0            # knots
 
     def step(self, polar, wind_from, target_heading, dt):
         self.heading = turn_heading(self.heading, target_heading, self.turn_rate, dt)
-        self.speed = float(polar_speed(polar, get_twa(self.heading, wind_from)))
+        target_speed = float(polar_speed(polar, get_twa(self.heading, wind_from)))
+        self.speed += (1 - math.exp(-dt / self.tau)) * (target_speed - self.speed)  # lag both ways: accelerate and coast
         self.lat, self.lon = update_position(self.lat, self.lon, self.heading, self.speed, dt)
