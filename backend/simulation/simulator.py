@@ -1,86 +1,86 @@
-# Simulator for wind simulation
+# Race simulator: runs boats through a wind field that varies over space and time
+
+from functools import lru_cache
 
 from autopilot import Autopilot
 from boat import Boat, get_boat_polar
 from controls import bearing_to, distance_nm
-from wind import get_wind_data
-
-from openmeteo_sdk.Variable import Variable
-from time import time
+from wind import load_wind_field
 
 
-def simulate_wind(lat, long):
-    responses = get_wind_data(lat, long)
-    # Process the wind data as needed for the simulation
-    wind_data = responses[0]  # Assuming the first response is the relevant one
-
-    hourly = wind_data.Hourly()
-    if hourly is None:
-        raise ValueError("Response does not contain hourly wind data")
-
-    # Select by timestamp because a cached forecast may start in an earlier hour.
-    now = int(time())
-    if not hourly.Time() <= now < hourly.TimeEnd():
-        raise ValueError("Current hour is outside the forecast range")
-    hour_index = (now - hourly.Time()) // hourly.Interval()
-
-    wind_direction = None
-    wind_speed = None
-    wind_gusts = None
-
-    for i in range(hourly.VariablesLength()):
-        variable = hourly.Variables(i)
-        if variable.Variable() == Variable.wind_direction and variable.Altitude() == 10:
-            wind_direction = variable.Values(hour_index)
-        elif variable.Variable() == Variable.wind_speed and variable.Altitude() == 10:
-            wind_speed = variable.Values(hour_index)
-        elif variable.Variable() == Variable.wind_gusts and variable.Altitude() == 10:
-            wind_gusts = variable.Values(hour_index)
-
-    if wind_direction is None or wind_speed is None or wind_gusts is None:
-        raise ValueError("Response does not contain all requested hourly wind variables at 10 m")
-
-    wind_speed_knts = wind_speed / 1.852  # Open-Meteo returns km/h by default
-    wind_gusts_knts = wind_gusts / 1.852  # km/h -> knots
-
-    return wind_direction, wind_speed_knts, wind_gusts_knts
+@lru_cache(maxsize=None)
+def _polar(boat_type, wind_quarter_kn):
+    return get_boat_polar(boat_type, wind_quarter_kn / 4)
 
 
-def run_race(start, finish, wind_from, wind_kn, boat_type="ALMYRA-EVASION-28",
-             player_heading=None, dt=1.0, max_seconds=6 * 3600, finish_radius_nm=0.1):
-    """Race a fixed-heading player boat (default: straight at the finish) against the autopilot.
+def polar_for(boat_type, wind_kn):
+    """Polar at a wind speed, rounded to 0.25 kn so the table isn't rebuilt on every tick."""
+    return _polar(boat_type, round(wind_kn * 4))
 
-    Both boats get the same polar and wind. Returns each boat's track, finish time (None if it
-    did not finish) and the autopilot's tack count. Constant wind for now; re-fetch the polar
-    with get_boat_polar when the wind changes.
+
+def run_race(start, finish, wind, boat_type="ALMYRA-EVASION-28", start_epoch=0.0,
+             player_heading=None, dt=1.0, max_seconds=6 * 3600, finish_radius_nm=0.1, coastline=None):
+    """Sail the autopilot boat to the finish, optionally against a fixed-heading player boat.
+
+    The player boat is only included when player_heading is given. The computer boat is always included.
+
+    wind(epoch, lat, lon) -> (wind_from, wind_kn, gust_kn) is a WindField.at or wind.constant_wind(...).
+    Each boat feels the wind at its own position; both use the same wind data, polar and timestep.
+    A boat that leaves the wind data's area or time range is stopped and its reason reported in "stopped".
+    Returns each boat's track, finish time (None if unfinished), the autopilot's tack count, and any stops.
+
+    With a coastline (coastline.Coastline), boats cannot cross land, the autopilot steers round it, and the
+    result adds "groundings" per boat and "autopilot_stuck_s" (seconds with no heading clear of land).
+    A start or finish on land raises ValueError.
     """
-    polar = get_boat_polar(boat_type, wind_kn)
-    if player_heading is None:
-        player_heading = bearing_to(*start, *finish)
+    if coastline is not None:
+        for label, point in (("Start", start), ("Finish", finish)):
+            if coastline.is_land(*point):
+                raise ValueError(f"{label} {point} is on land")
     initial = bearing_to(*start, *finish)
-    boats = {"player": Boat(*start, heading=initial), "computer": Boat(*start, heading=initial)}
+    boats = {"computer": Boat(*start, heading=initial)}
+    if player_heading is not None:  # a player boat exists only when a heading is supplied
+        boats["player"] = Boat(*start, heading=initial)
     pilot = Autopilot(start, finish)
     tracks = {name: [start] for name in boats}
-    finished = {}
+    finished, stopped = {}, {}
+    stuck_s = 0.0
 
     t = 0.0
-    while t < max_seconds and len(finished) < len(boats):
+    while t < max_seconds and len(finished) + len(stopped) < len(boats):
         for name, boat in boats.items():
-            if name in finished:
+            if name in finished or name in stopped:
                 continue
-            target = player_heading if name == "player" else pilot.choose_heading(boat, polar, wind_from, t)
-            boat.step(polar, wind_from, target, dt)
+            try:
+                wind_from, wind_kn, _ = wind(start_epoch + t, boat.lat, boat.lon)
+            except ValueError as e:
+                stopped[name] = str(e)
+                continue
+            polar = polar_for(boat_type, wind_kn)
+            if name == "player":
+                target = player_heading
+            else:
+                target = pilot.choose_heading(boat, polar, wind_from, t, coastline)
+                stuck_s += dt * pilot.stuck
+            boat.step(polar, wind_from, target, dt, coastline)
             tracks[name].append((boat.lat, boat.lon))
             if distance_nm(boat.lat, boat.lon, *finish) <= finish_radius_nm:
                 finished[name] = t
         t += dt
-    return {"tracks": tracks, "finish_time": {n: finished.get(n) for n in boats}, "tacks": pilot.tack_count}
+    return {"tracks": tracks, "finish_time": {n: finished.get(n) for n in boats},
+            "tacks": pilot.tack_count, "stopped": stopped,
+            "groundings": {n: b.groundings for n, b in boats.items()}, "autopilot_stuck_s": stuck_s}
 
 
 if __name__ == "__main__":
-    start = (37.7749, -122.4194)
-    wind_direction, wind_speed, wind_gusts = simulate_wind(*start)
-    print(wind_direction, wind_speed, wind_gusts)
-    finish = (start[0] + 0.1, start[1] + 0.05)  # example finish ~6 nm away
-    result = run_race(start, finish, wind_direction, wind_speed)
-    print(result["finish_time"], "tacks:", result["tacks"])
+    from coastline import Coastline
+
+    start = (50.44, -3.52)   # Tor Bay, Devon
+    finish = (50.35, -3.45)  # south of Berry Head: the direct line crosses the headland
+    centre = ((start[0] + finish[0]) / 2, (start[1] + finish[1]) / 2)
+    field = load_wind_field(*centre, half_width=0.2)  # box wide enough to keep the whole race inside
+    coastline = Coastline.for_region(field.bbox)     # same box as the wind; cropped once, then cached
+    print("wind at start / finish:", field.at(field.t0, *start), field.at(field.t0, *finish))
+    result = run_race(start, finish, field.at, start_epoch=field.t0, coastline=coastline)
+    print(result["finish_time"], "tacks:", result["tacks"], "stopped:", result["stopped"],
+          "groundings:", result["groundings"], "stuck s:", result["autopilot_stuck_s"])
