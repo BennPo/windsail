@@ -1,15 +1,16 @@
 import math
+import struct
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 import shapely
 from shapely import affinity
-from shapely.geometry import LineString, Point, box, shape
-from shapely.ops import unary_union
+from shapely.geometry import LineString, Point
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "shoreline"
 GSHHG_DIR = DATA_DIR / "gshhg"   # raw GSHHG shapefiles (gitignored)
-CACHE_DIR = DATA_DIR / "cache"   # small cropped regions (committed)
+CACHE_DIR = DATA_DIR / "cache"   # cropped 1 degree tiles live in cache/tiles (small, can be committed)
 
 
 class Coastline:
@@ -23,18 +24,18 @@ class Coastline:
 
     @classmethod
     def for_region(cls, bbox, resolution="f", source_dir=GSHHG_DIR, cache_dir=CACHE_DIR):
-        """Land covering bbox. Crops the global GSHHG file on first use and caches the crop as GeoJSON."""
-        south, west = (math.floor(round(v * 10, 6)) / 10 for v in bbox[:2])
-        north, east = (math.ceil(round(v * 10, 6)) / 10 for v in bbox[2:])
-        region = (south, west, north, east)
-        cache_file = Path(cache_dir) / f"gshhg_{resolution}_{south:.1f}_{west:.1f}_{north:.1f}_{east:.1f}.geojson"
-        if cache_file.exists():
-            return cls(shapely.from_geojson(cache_file.read_text()), region)
+        """Land covering bbox = (south, west, north, east), anywhere on Earth.
 
-        land = _crop_gshhg(Path(source_dir) / resolution / f"GSHHS_{resolution}_L1.shp", region)
-        cache_file.parent.mkdir(parents=True, exist_ok=True)
-        cache_file.write_text(shapely.to_geojson(land))
-        return cls(land, region)
+        The land comes from 1 degree tiles, each cropped once from the global GSHHG file and then cached as
+        GeoJSON, so a new region costs about a second and a repeated one is instant. The region's data area is
+        exactly bbox, so it can match the wind data's area.
+        """
+        south, west, north, east = bbox
+        tiles = [land_tile(lat0, lon0, resolution, source_dir, cache_dir)
+                 for lat0 in range(math.floor(south), max(math.ceil(north), math.floor(south) + 1))
+                 for lon0 in range(math.floor(west), max(math.ceil(east), math.floor(west) + 1))]
+        land = shapely.clip_by_rect(shapely.union_all(tiles), west, south, east, north)
+        return cls(land, tuple(bbox))
 
     def _check_inside(self, lat, lon):
         south, west, north, east = self.bbox
@@ -43,7 +44,7 @@ class Coastline:
 
     def is_land(self, lat, lon):
         self._check_inside(lat, lon)
-        return bool(self.land.contains(Point(lon, lat)))
+        return bool(self.land.intersects(Point(lon, lat)))   # the shore itself counts as land
 
     def crosses_land(self, lat1, lon1, lat2, lon2):
         self._check_inside(lat1, lon1)
@@ -88,19 +89,58 @@ class Coastline:
         return self._buffer_cache[clearance_nm]
 
 
-def _crop_gshhg(shp_path, region):
-    """Scan the global shapefile, keep only polygons whose bounding box touches region, clip them to it."""
-    import shapefile  # pyshp; only needed when building a new crop
+def land_tile(lat0, lon0, resolution="f", source_dir=GSHHG_DIR, cache_dir=CACHE_DIR):
+    """Land inside the 1 degree tile whose south-west corner is (lat0, lon0): from the cache, else cropped."""
+    source_dir, cache_dir = Path(source_dir), Path(cache_dir)
+    tile_file = cache_dir / "tiles" / f"{resolution}_{lat0}_{lon0}.geojson"
+    if tile_file.exists():
+        return shapely.from_geojson(tile_file.read_text())
+    land = _crop_tile(source_dir / resolution / f"GSHHS_{resolution}_L1.shp", lat0, lon0)
+    tile_file.parent.mkdir(parents=True, exist_ok=True)
+    tile_file.write_text(shapely.to_geojson(land))
+    return land
 
+
+@lru_cache(maxsize=4)
+def _record_boxes(shp_path):
+    """Bounding box (west, south, east, north) of every record in a shapefile, read straight from its files."""
+    with open(shp_path, "rb") as shp, open(shp_path[:-4] + ".shx", "rb") as shx:
+        shx.seek(100)
+        offsets = np.frombuffer(shx.read(), dtype=">i4").reshape(-1, 2)[:, 0] * 2
+        boxes = []
+        for offset in offsets:
+            shp.seek(int(offset) + 12)               # skip the record header and shape type
+            boxes.append(struct.unpack("<4d", shp.read(32)))
+    return np.array(boxes)
+
+
+@lru_cache(maxsize=8)
+def _record_polygon(shp_path, index):
+    """One record as a shapely polygon. Cached because one huge polygon (Eurasia) serves many tiles."""
+    import shapefile  # pyshp; only needed when a tile has to be built
+
+    with shapefile.Reader(shp_path) as reader:
+        record = reader.shape(index)
+    points, starts = np.asarray(record.points), list(record.parts) + [len(record.points)]
+    rings = [points[a:b] for a, b in zip(starts, starts[1:])]
+    return shapely.Polygon(rings[0], rings[1:])
+
+
+def _crop_tile(shp_path, lat0, lon0):
+    """Land of the 1 degree tile at (lat0, lon0): only the polygons whose bounding box touches it are read."""
     if not shp_path.exists():
         raise FileNotFoundError(f"{shp_path} not found. Download GSHHG shapefiles into data/shoreline/gshhg/")
-    south, west, north, east = region
-    clip = box(west, south, east, north)
+    path = str(shp_path)
+    boxes = _record_boxes(path)
+    west, south, east, north = lon0, lat0, lon0 + 1, lat0 + 1
+    hits = np.nonzero((boxes[:, 0] <= east) & (boxes[:, 2] >= west) & (boxes[:, 1] <= north) & (boxes[:, 3] >= south))[0]
     pieces = []
-    with shapefile.Reader(str(shp_path)) as reader:
-        for s in reader.iterShapes():
-            x0, y0, x1, y1 = s.bbox
-            if x0 > east or x1 < west or y0 > north or y1 < south:
-                continue
-            pieces.append(shapely.make_valid(shape(s.__geo_interface__)).intersection(clip))
-    return unary_union(pieces)
+    for index in hits:
+        polygon = _record_polygon(path, int(index))
+        try:
+            piece = shapely.clip_by_rect(polygon, west, south, east, north)
+        except shapely.errors.GEOSException:        # an invalid source polygon: repair, then clip
+            piece = shapely.clip_by_rect(shapely.make_valid(polygon), west, south, east, north)
+        if not piece.is_empty:
+            pieces.append(piece)
+    return shapely.make_valid(shapely.union_all(pieces)) if pieces else shapely.Polygon()

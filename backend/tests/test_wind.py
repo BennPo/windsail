@@ -2,9 +2,9 @@ import numpy as np
 import pytest
 from openmeteo_sdk.Variable import Variable
 
-import wind
-from controls import wrap_angle
-from wind import WindField, constant_wind, get_wind_data, load_wind_field
+from simulation import wind
+from simulation.controls import wrap_angle
+from simulation.wind import WindField, constant_wind, get_wind_data, load_wind_field
 
 BBOX = (49.9, -3.1, 50.1, -2.9)  # south, west, north, east
 T0, HOUR = 1000, 3600
@@ -185,19 +185,58 @@ def test_get_wind_data_asks_for_knots_and_the_whole_box(monkeypatch):
             return ["responses"]
 
     monkeypatch.setattr(wind, "openmeteo", FakeClient())
-    assert get_wind_data(50.0, -3.0, half_width=0.1, hours=12) == ["responses"]
+    assert get_wind_data((49.9, -3.1, 50.1, -2.9), hours=12) == ["responses"]
     params = seen["params"]
     assert params["wind_speed_unit"] == "kn"
     assert params["forecast_hours"] == 12
     assert params["models"] == "ecmwf_ifs"
     assert sorted(params["hourly"]) == ["wind_direction_10m", "wind_gusts_10m", "wind_speed_10m"]
     assert [float(v) for v in params["bounding_box"].split(",")] == pytest.approx([49.9, -3.1, 50.1, -2.9])
+    assert (params["latitude"], params["longitude"]) == (50.0, -3.0)                  # the box centre, without float noise
+    assert params["bounding_box"] == "49.9,-3.1,50.1,-2.9"                            # stable text, so the cache key is stable
 
 
 def test_load_wind_field_builds_a_field_covering_the_requested_box(monkeypatch):
-    monkeypatch.setattr(wind, "get_wind_data", lambda lat, lon, half_width, hours: [FakeResponse(lat, lon, [10, 10], [0, 0], [12, 12])])
-    f = load_wind_field(50.0, -3.0, half_width=0.1)
-    assert f.bbox == pytest.approx((49.9, -3.1, 50.1, -2.9))
+    requested = {}
+
+    def fake_get(bbox, hours):
+        requested.update(bbox=bbox, hours=hours)
+        return [FakeResponse(50.0, -3.0, [10, 10], [0, 0], [12, 12])]
+
+    monkeypatch.setattr(wind, "get_wind_data", fake_get)
+    f = load_wind_field((49.9, -3.1, 50.1, -2.9), hours=36)
+    assert requested == {"bbox": (49.9, -3.1, 50.1, -2.9), "hours": 36}
+    assert f.bbox == (49.9, -3.1, 50.1, -2.9)
     f.at(T0, 50.09, -3.09)
     with pytest.raises(ValueError):
         f.at(T0, 50.2, -3.0)
+
+
+# --- sample: whole grids at once, for drawing the wind --------------------------------------
+
+def test_sample_agrees_with_at_for_every_grid_point():
+    f = field([(50.0, -3.1), (50.0, -2.9), (50.1, -3.0)], [8.0, 16.0, 12.0], [0, 90, 200], gust=[10.0, 20.0, 15.0])
+    lats, lons = np.meshgrid(np.linspace(49.9, 50.1, 5), np.linspace(-3.1, -2.9, 7), indexing="ij")
+    u, v, speed = f.sample(T0 + 1800, lats, lons)
+    assert u.shape == v.shape == speed.shape == (5, 7)
+    for i in range(5):
+        for j in range(7):
+            wind_from, knots, _ = f.at(T0 + 1800, lats[i, j], lons[i, j])
+            assert speed[i, j] == pytest.approx(knots)
+            assert np.hypot(u[i, j], v[i, j]) == pytest.approx(knots)
+            assert angle_error(np.degrees(np.arctan2(-u[i, j], -v[i, j])), wind_from) < 1e-6 or knots < 1e-9
+
+
+def test_sample_returns_vectors_pointing_where_the_air_goes():
+    f = field([(50.0, -3.0)], [10.0], [0])                        # a northerly blows toward the south
+    u, v, speed = f.sample(T0, np.array([[50.0]]), np.array([[-3.0]]))
+    assert (u[0, 0], v[0, 0], speed[0, 0]) == pytest.approx((0.0, -10.0, 10.0), abs=1e-9)
+
+
+def test_sample_rejects_times_and_points_outside_the_data():
+    f = field([(50.0, -3.0)], [10.0], [0])
+    inside = (np.array([[50.0]]), np.array([[-3.0]]))
+    with pytest.raises(ValueError, match="Time"):
+        f.sample(T0 - 1, *inside)
+    with pytest.raises(ValueError, match="outside the wind data area"):
+        f.sample(T0, np.array([[50.0, 50.5]]), np.array([[-3.0, -3.0]]))

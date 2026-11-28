@@ -1,8 +1,8 @@
 import pytest
 from shapely.geometry import box
 
-from boat import Boat, get_boat_polar
-from coastline import Coastline
+from simulation.boat import Boat, get_boat_polar
+from simulation.coastline import Coastline
 
 BBOX = (49.9, -3.1, 50.1, -2.9)
 WIND_FROM_NORTH = 0.0
@@ -34,8 +34,8 @@ def test_boat_sailing_at_island_is_blocked_then_can_steer_off(island, polar):
 
 
 def test_autopilot_sails_round_an_island_on_the_direct_line(island):
-    from simulator import run_race
-    from wind import constant_wind
+    from simulation.simulator import run_race
+    from simulation.wind import constant_wind
 
     # Finish is due east, directly behind the island; wind from the north makes it a beam reach.
     result = run_race((50.0, -3.05), (50.0, -2.95), constant_wind(WIND_FROM_NORTH, 10), coastline=island)
@@ -44,8 +44,8 @@ def test_autopilot_sails_round_an_island_on_the_direct_line(island):
 
 
 def test_race_starting_on_land_is_rejected(island):
-    from simulator import run_race
-    from wind import constant_wind
+    from simulation.simulator import run_race
+    from simulation.wind import constant_wind
 
     with pytest.raises(ValueError, match="on land"):
         run_race((50.0, -3.0), (50.0, -2.95), constant_wind(WIND_FROM_NORTH, 10), coastline=island)

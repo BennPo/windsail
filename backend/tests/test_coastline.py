@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from shapely.geometry import box
 
-from coastline import Coastline
+from simulation.coastline import Coastline
 
 # A 0.02 degree square island centred on (50.0, -3.0), inside a 0.2 degree region.
 BBOX = (49.9, -3.1, 50.1, -2.9)  # south, west, north, east
@@ -17,6 +17,11 @@ def island():
 def test_is_land_inside_island_and_not_in_open_water(island):
     assert island.is_land(50.0, -3.0)
     assert not island.is_land(50.05, -3.05)
+
+
+def test_a_point_exactly_on_the_shore_counts_as_land(island):
+    assert island.is_land(50.0, -2.99)       # on the east edge of the island
+    assert island.is_land(49.99, -3.01)      # on a corner
 
 
 def test_segment_through_island_crosses_land_but_one_beside_it_does_not(island):
@@ -48,13 +53,55 @@ def test_for_region_crops_the_source_once_then_loads_from_cache(tmp_path):
     write_gshhg_like_shapefile(source)
 
     first = Coastline.for_region(BBOX, source_dir=source, cache_dir=cache)
+    assert first.bbox == BBOX                              # exactly the region asked for
     assert first.is_land(50.0, -3.0)
     assert not first.is_land(50.05, -3.05)
-    assert len(list(cache.glob("*.geojson"))) == 1
+    assert len(list((cache / "tiles").glob("*.geojson"))) == 4   # one cached file per 1 degree tile touched
 
-    shutil.rmtree(source)  # the cached crop must be enough on its own
+    shutil.rmtree(source)  # the cached tiles must be enough on their own
     second = Coastline.for_region(BBOX, source_dir=source, cache_dir=cache)
     assert second.is_land(50.0, -3.0)
+
+
+def test_land_that_crosses_a_tile_edge_is_joined_back_together(tmp_path):
+    source, cache = tmp_path / "gshhg", tmp_path / "cache"
+    write_gshhg_like_shapefile(source)                     # the island straddles the lon -3.0 tile edge
+    coast = Coastline.for_region(BBOX, source_dir=source, cache_dir=cache)
+    assert coast.is_land(50.0, -3.005) and coast.is_land(50.0, -2.995)         # both sides of the edge
+    assert coast.crosses_land(50.0, -3.05, 50.0, -2.95)
+    assert len(coast.rings()) == 1                                             # one island, not two halves
+
+
+def test_tiles_are_reused_by_later_regions(tmp_path):
+    import shutil
+
+    source, cache = tmp_path / "gshhg", tmp_path / "cache"
+    write_gshhg_like_shapefile(source)
+    Coastline.for_region(BBOX, source_dir=source, cache_dir=cache)
+    shutil.rmtree(source)
+    smaller = Coastline.for_region((49.95, -3.05, 50.05, -2.95), source_dir=source, cache_dir=cache)   # same tiles
+    assert smaller.is_land(50.0, -3.0)
+    with pytest.raises(FileNotFoundError):                 # a tile never built needs the source again
+        Coastline.for_region((60.0, 10.0, 60.1, 10.1), source_dir=source, cache_dir=cache)
+
+
+def test_a_region_of_open_sea_is_valid_and_empty(tmp_path):
+    source, cache = tmp_path / "gshhg", tmp_path / "cache"
+    write_gshhg_like_shapefile(source)
+    sea = Coastline.for_region((40.0, -20.0, 40.2, -19.8), source_dir=source, cache_dir=cache)
+    assert not sea.is_land(40.1, -19.9)
+    assert not sea.crosses_land(40.0, -20.0, 40.2, -19.8)
+    assert sea.rings() == []
+    again = Coastline.for_region((40.0, -20.0, 40.2, -19.8), source_dir=source, cache_dir=cache)    # empty tile caches too
+    assert not again.is_land(40.1, -19.9)
+
+
+def test_a_region_covering_several_tiles_loads_each_tile(tmp_path):
+    source, cache = tmp_path / "gshhg", tmp_path / "cache"
+    write_gshhg_like_shapefile(source)
+    wide = Coastline.for_region((49.5, -4.5, 51.5, -1.5), source_dir=source, cache_dir=cache)   # lat 49-51 (3 tiles) x lon -5 to -2 (4 tiles)
+    assert wide.is_land(50.0, -3.0)
+    assert len(list((cache / "tiles").glob("*.geojson"))) == 12
 
 
 def test_crosses_land_many_checks_several_segments_from_one_start(island):

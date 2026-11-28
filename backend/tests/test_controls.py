@@ -3,7 +3,8 @@ import math
 import numpy as np
 import pytest
 
-from controls import bearing_to, distance_nm, get_twa, turn_heading, update_position, wrap_angle
+from simulation.controls import (bearing_to, distance_nm, get_twa, segment_distance_nm, turn_heading,
+                                 update_position, wrap_angle)
 
 
 @pytest.mark.parametrize("angle, expected", [
@@ -109,3 +110,26 @@ def test_update_position_distance_scales_with_speed_and_time():
 
 def test_update_position_does_not_move_at_zero_speed():
     assert update_position(50.0, -3.0, 123, 0, 600) == (50.0, -3.0)
+
+
+# --- segment_distance_nm: how close a path passes to a point ---------------------------------
+
+def test_segment_distance_to_a_point_beside_the_middle_is_the_perpendicular_distance():
+    # Segment runs 2 nm east along lat 50; the point is 1 minute of latitude (1 nm) north of its middle.
+    east_2nm = 2 / (60 * math.cos(math.radians(50.0)))
+    assert segment_distance_nm(50.0 + 1 / 60, -3.0 + east_2nm / 2, 50.0, -3.0, 50.0, -3.0 + east_2nm) == pytest.approx(1.0, abs=1e-3)
+
+
+def test_segment_distance_past_the_end_is_the_distance_to_the_nearest_end():
+    east_1nm = 1 / (60 * math.cos(math.radians(50.0)))
+    # Point 3 nm beyond the east end: the distance is 3 nm to the end, not a perpendicular distance to the line.
+    assert segment_distance_nm(50.0, -3.0 + 4 * east_1nm, 50.0, -3.0, 50.0, -3.0 + east_1nm) == pytest.approx(3.0, abs=1e-3)
+    assert segment_distance_nm(50.0, -3.0 - 2 * east_1nm, 50.0, -3.0, 50.0, -3.0 + east_1nm) == pytest.approx(2.0, abs=1e-3)
+
+
+def test_segment_distance_is_zero_for_a_point_on_the_segment():
+    assert segment_distance_nm(50.0, -2.995, 50.0, -3.0, 50.0, -2.99) == pytest.approx(0.0, abs=1e-9)
+
+
+def test_segment_distance_of_a_zero_length_segment_is_the_distance_to_that_point():
+    assert segment_distance_nm(50.0 + 1 / 60, -3.0, 50.0, -3.0, 50.0, -3.0) == pytest.approx(1.0, abs=1e-6)

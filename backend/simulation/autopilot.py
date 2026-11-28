@@ -2,8 +2,8 @@ import math
 
 import numpy as np
 
-from boat import polar_speed
-from controls import bearing_to, get_twa, wrap_angle
+from .boat import polar_speed
+from .controls import bearing_to, get_twa, wrap_angle
 
 # Tuning parameters, not real-world rules.
 TACK_HOLD = 90        # seconds before another tack is allowed

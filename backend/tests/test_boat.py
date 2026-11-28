@@ -3,8 +3,8 @@ import math
 import numpy as np
 import pytest
 
-from boat import Boat, get_boat_polar, polar_speed
-from controls import distance_nm
+from simulation.boat import Boat, get_boat_polar, polar_speed
+from simulation.controls import distance_nm
 
 BOAT = "ALMYRA-EVASION-28"
 

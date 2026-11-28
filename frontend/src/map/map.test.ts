@@ -1,0 +1,56 @@
+import type { FeatureCollection } from 'geojson'
+import { describe, expect, it } from 'vitest'
+import { coastLines, onTileEdge, type Coord } from './coast'
+import { WIND_MAX, windColour } from './windShading'
+
+describe('windColour', () => {
+  it('is pale in a calm and deep navy in a gale', () => {
+    expect(windColour(0)).toEqual([215, 238, 250])
+    expect(windColour(30)).toEqual([10, 47, 95])
+  })
+  it('stays at the ends beyond the scale', () => {
+    expect(windColour(-5)).toEqual(windColour(0))
+    expect(windColour(80)).toEqual(windColour(WIND_MAX))
+  })
+  it('is exact at a stop and halfway between two stops', () => {
+    expect(windColour(10)).toEqual([111, 187, 230])
+    expect(windColour(12.5)).toEqual([85, 167, 220])     // midway between the 10 and 15 kn colours
+  })
+  it('gets darker as the wind rises', () => {
+    const brightness = (kn: number) => windColour(kn).reduce((a, b) => a + b)
+    for (let kn = 1; kn <= 30; kn++) expect(brightness(kn)).toBeLessThan(brightness(kn - 1))
+  })
+})
+
+describe('onTileEdge', () => {
+  it('is true for a segment lying along a whole-degree line', () => {
+    expect(onTileEdge([-3, 50.2], [-3, 50.7])).toBe(true)      // along the -3 meridian
+    expect(onTileEdge([-3.4, 51], [-3.9, 51])).toBe(true)      // along the 51 parallel
+  })
+  it('is false for a coast that merely touches a whole-degree line', () => {
+    expect(onTileEdge([-3, 50.2], [-2.9, 50.7])).toBe(false)
+    expect(onTileEdge([-3.2, 50.5], [-3.3, 50.5])).toBe(false)  // along 50.5, not a whole degree
+  })
+})
+
+describe('coastLines', () => {
+  const square: FeatureCollection = {
+    type: 'FeatureCollection',
+    features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[-4, 50], [-3, 50], [-3, 50.5], [-4, 50.5], [-4, 50]]] } }],
+  }
+  const lines = (fc: FeatureCollection) => (fc.features[0].geometry as unknown as { coordinates: Coord[][] }).coordinates
+
+  it('keeps every edge when none is a clip edge', () => {
+    const all = lines(coastLines(square, () => false))
+    expect(all).toHaveLength(1)
+    expect(all[0]).toHaveLength(5)                              // the whole closed outline
+  })
+  it('leaves out clip edges and keeps the real coast', () => {
+    // The tile's west, south and east sides lie on whole-degree lines; only the north side (lat 50.5) is coast.
+    const coast = lines(coastLines(square, onTileEdge))
+    expect(coast).toEqual([[[-3, 50.5], [-4, 50.5]]])
+  })
+  it('gives no lines for land that is all clip edge', () => {
+    expect(lines(coastLines(square, () => true))).toEqual([])
+  })
+})

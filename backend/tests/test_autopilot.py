@@ -4,11 +4,11 @@ import numpy as np
 import pytest
 from shapely.geometry import box
 
-import autopilot as ap_module
-from autopilot import Autopilot, score_headings
-from boat import Boat, get_boat_polar
-from controls import get_twa
-from coastline import Coastline
+from simulation import autopilot as ap_module
+from simulation.autopilot import Autopilot, score_headings
+from simulation.boat import Boat, get_boat_polar
+from simulation.controls import get_twa
+from simulation.coastline import Coastline
 
 BOAT = "ALMYRA-EVASION-28"
 WIND_FROM_NORTH = 0.0
@@ -137,8 +137,8 @@ def test_tacks_are_never_closer_together_than_the_hold_time(polar10):
 
 
 def test_autopilot_reaches_a_downwind_finish(polar10):
-    from simulator import run_race
-    from wind import constant_wind
+    from simulation.simulator import run_race
+    from simulation.wind import constant_wind
     result = run_race((50.1, -3.0), (50.0, -3.0), constant_wind(WIND_FROM_NORTH, 10))
     assert result["finish_time"]["computer"] is not None
 

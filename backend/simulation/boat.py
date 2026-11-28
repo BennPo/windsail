@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from controls import get_twa, turn_heading, update_position
+from .controls import get_twa, turn_heading, update_position
 
 
 @lru_cache(maxsize=None)

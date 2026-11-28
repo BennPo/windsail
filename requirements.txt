@@ -8,9 +8,10 @@ retry-requests==2.0.0
 shapely==2.2.0
 pyshp==3.1.9
 
-# Temporary pygame viewer and plotting (backend/pygame_viz)
-pygame==2.6.1
-matplotlib==3.11.2
+# Web API
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
 
 # Tests
 pytest==9.2.0
+httpx==0.29.0

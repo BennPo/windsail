@@ -1,0 +1,39 @@
+/* WindSail design tokens. One ink, one accent, one radius family, one spacing scale. No violet anywhere. */
+:root {
+  /* Neutral interface: near-black warm ink, paper grounds, hairlines at 14% of the ink */
+  --ink: #1b2430;
+  --muted: #55606f;          /* 6.3:1 on --surface: labels and meta only */
+  --ground: #f6f4ee;
+  --surface: #ffffff;
+  --line: rgb(27 36 48 / 0.14);
+  --tint: rgb(27 36 48 / 0.06);
+
+  /* The one accent: the primary button, links, the focus ring */
+  --action: #0a5fb4;
+  --action-hover: #084c91;
+  --action-ink: #ffffff;
+
+  /* The map */
+  --sea: #bfe6f7;                                    /* calm water; wind shading darkens it */
+  --sea-ramp: #cdeaf8, #8fd0ee, #4fa8dc, #2379bd, #0f4f8d, #0a2f5f;
+  --land: #e9dfb4;
+  --land-edge: #b8a768;
+  --course: #1b2430;
+  --boat-player: #ff7a1a;
+  --boat-computer: #f7f4ea;
+  --boat-outline: #0a2f5f;
+  --bad: #b3261e;            /* a point on land, an error: 6.5:1 on white */
+
+  /* Spacing scale */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px; --s-8: 64px;
+
+  /* One radius family (soft) */
+  --r-sm: 8px; --r-md: 12px; --r-lg: 20px;
+
+  /* Type: nothing under 13px; text people read is 16px or more */
+  --font: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --t-label: 13px; --t-body: 16px; --t-lead: 20px; --t-stat: 28px; --t-h1: 28px;
+  --btn-h: 44px;
+
+  color-scheme: light;
+}

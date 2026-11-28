@@ -37,6 +37,16 @@ def distance_nm(lat1, lon1, lat2, lon2):
     return math.hypot(dx, dy)
 
 
+def segment_distance_nm(lat, lon, lat1, lon1, lat2, lon2):
+    """Shortest distance in nautical miles from the point (lat, lon) to the segment (lat1, lon1)-(lat2, lon2)."""
+    k = math.cos(math.radians(lat1))                      # flat-earth projection around the segment start
+    px, py = (lon - lon1) * 60 * k, (lat - lat1) * 60
+    sx, sy = (lon2 - lon1) * 60 * k, (lat2 - lat1) * 60
+    length2 = sx * sx + sy * sy
+    t = 0.0 if length2 == 0 else max(0.0, min(1.0, (px * sx + py * sy) / length2))
+    return math.hypot(px - t * sx, py - t * sy)
+
+
 def update_position(lat, lon, heading, speed, dt):
     """Move the boat along its heading. Returns the new (lat, lon)."""
     distance_nm = speed * dt / 3600

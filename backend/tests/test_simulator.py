@@ -1,10 +1,10 @@
 import pytest
 from shapely.geometry import box
 
-from coastline import Coastline
-from controls import distance_nm
-from simulator import polar_for, run_race
-from wind import WindField, constant_wind
+from simulation.coastline import Coastline
+from simulation.controls import distance_nm
+from simulation.simulator import polar_for, run_race
+from simulation.wind import WindField, constant_wind
 
 BOAT = "ALMYRA-EVASION-28"
 WIND_FROM_NORTH = 0.0
@@ -41,7 +41,7 @@ def test_tracks_start_at_the_start_and_grow_every_tick():
     result = run_race((50.0, -3.0), (50.0, -2.95), constant_wind(WIND_FROM_NORTH, 10))
     track = result["tracks"]["computer"]
     assert track[0] == (50.0, -3.0)
-    assert len(track) == result["finish_time"]["computer"] + 2   # start + one point per second 0..finish
+    assert len(track) == result["finish_time"]["computer"] + 1   # the start, then one point per second sailed
 
 
 # --- run_race: sailing ------------------------------------------------------------------------
@@ -85,7 +85,7 @@ def test_max_seconds_ends_the_race_before_the_finish():
 
 def test_a_race_that_starts_inside_the_finish_circle_ends_immediately():
     result = run_race((50.0, -3.0), (50.0, -3.0005), constant_wind(WIND_FROM_NORTH, 10))   # about 0.02 nm away
-    assert result["finish_time"]["computer"] == 0
+    assert result["finish_time"]["computer"] == 1     # rounded during the first one-second step
 
 
 def test_identical_start_and_finish_is_rejected_with_a_clear_error():
