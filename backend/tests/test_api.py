@@ -1,5 +1,6 @@
 import pytest
 
+from simulation.coastline import inside_uk
 from simulation.race import ROUND_RADIUS_NM
 from api_helpers import SEA_MARK, SEA_START, T0, course, new_race
 
@@ -89,6 +90,19 @@ def test_nearby_courses_share_one_area_so_one_cached_forecast_serves_them_all(cl
     assert all(round(v, 1) == v for v in first["bbox"])                               # tidy numbers, no float noise
 
 
+@pytest.mark.parametrize("start, mark", [
+    ((49.05, -5.0), (49.1, -5.0)),          # by the south edge
+    ((60.95, -1.0), (60.9, -1.0)),          # by the north edge
+    ((55.0, 2.45), (55.05, 2.45)),          # by the east edge
+    ((53.0, -10.95), (53.05, -10.95)),      # by the west edge
+])
+def test_a_course_by_the_edge_of_the_uk_area_gets_a_race_area_inside_it(client, data, start, mark):
+    race = new_race(client, start=start, marks=(mark,))     # Coastline.for_region refuses an area outside UK_BBOX
+    south, west, north, east = race["bbox"]
+    assert inside_uk(south, west) and inside_uk(north, east)
+    assert data.wind_requests[-1][0] == pytest.approx(tuple(race["bbox"]))
+
+
 def test_a_race_starts_at_the_current_forecast_hour_inside_the_data(client, data):
     race = new_race(client)
     assert race["start_epoch"] == data.now                                # now, within the forecast
@@ -106,9 +120,9 @@ def test_a_race_starts_at_the_current_forecast_hour_inside_the_data(client, data
     ({"start": {"lat": 95, "lon": 0}}, 422, None),
     ({"marks": [{"lat": 50.05, "lon": -3.0}]}, 422, "same point"),                    # mark on the start
     ({"marks": [{"lat": 52.0, "lon": -3.0}]}, 422, "too large"),                      # 2 degrees apart
-    ({"marks": [{"lat": 50.05, "lon": -2.9995}]}, 422, "too short"),
+    ({"marks": [{"lat": 50.05, "lon": -2.9995}]}, 422, "too short"),                  # 0.02 nm from the start
     ({"start": {"lat": 40.0, "lon": -3.0}, "marks": [{"lat": 40.05, "lon": -3.0}]}, 422, "supported area"),   # Spain
-    ({"marks": [{"lat": 50.05, "lon": 3.0}]}, 422, "supported area"),                  # east of the box (and too large)                  # 0.02 nm from the start
+    ({"marks": [{"lat": 50.05, "lon": 3.0}]}, 422, "supported area"),                  # east of the box (and too large)
 ])
 def test_bad_courses_are_rejected_with_a_message(client, body, status, message):
     payload = course()

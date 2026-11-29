@@ -119,8 +119,10 @@ def create_app(wind_loader=load_wind_field, coastline_loader=Coastline.for_regio
         if max(lats) - min(lats) > MAX_COURSE_DEG or max(lons) - min(lons) > MAX_COURSE_DEG:
             raise HTTPException(422, f"Course too large: keep the start and marks within {MAX_COURSE_DEG} degrees "
                                      f"(about {round(MAX_COURSE_DEG * 60)} nautical miles) of each other")
-        bbox = _snap_out((min(lats) - AREA_MARGIN_DEG, min(lons) - AREA_MARGIN_DEG,
-                          max(lats) + AREA_MARGIN_DEG, max(lons) + AREA_MARGIN_DEG))
+        south, west, north, east = _snap_out((min(lats) - AREA_MARGIN_DEG, min(lons) - AREA_MARGIN_DEG,
+                                              max(lats) + AREA_MARGIN_DEG, max(lons) + AREA_MARGIN_DEG))
+        # ...but never past the UK area (there is no land data beyond it, and Coastline.for_region refuses it).
+        bbox = (max(south, UK_BBOX[0]), max(west, UK_BBOX[1]), min(north, UK_BBOX[2]), min(east, UK_BBOX[3]))
         try:
             wind = state.wind_loader(bbox, FORECAST_HOURS)
         except Exception as error:     # no network and nothing cached, a bad response, an API limit ...
