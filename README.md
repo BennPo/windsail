@@ -6,6 +6,8 @@ Pick a start and some buoys on a map of the UK, Ireland and the Channel
 
 Darker sea means stronger wind. Gusts drift across the water as darker patches, and both boats sail through the same ones.
 
+Windsail was a project created at HackSheffield11 - a 24 hour hackathon
+
 ## Run it
 
 You need Python 3.13 and Node 22 or newer. From the project root:
