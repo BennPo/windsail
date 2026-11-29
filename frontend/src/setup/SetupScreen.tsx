@@ -5,10 +5,10 @@ import { api } from '../api/client'
 import type { BoatInfo, FeatureCollection, Point, RaceInfo } from '../api/types'
 import { addLandLayers, createMap, EMPTY, onTileEdge, setGeoJSON, setLand } from '../map/createMap'
 import { makeMarker, pinElement, type MarkerKind, updatePin } from '../map/markers'
-import { blank, type Course, type Draft, place, problem, toDraft, toPoint } from './course'
+import { blank, type Course, type Draft, place, problem, toDraft, toPoint, UK_BOUNDS } from './course'
 import { CoursePanel } from './CoursePanel'
 
-const DETAIL_MIN_ZOOM = 7          // below this the simplified world land is shown; from here the full-resolution tiles
+const DETAIL_MIN_ZOOM = 7          // below this the simplified overview land is shown; from here the full-resolution tiles
 const MAX_TILES_PER_VIEW = 16
 const BRIXHAM_DEMO: Course = {      // a short course in Tor Bay whose cached data makes the offline demo work
   start: toDraft({ lat: 50.44, lon: -3.52 }),
@@ -57,19 +57,20 @@ export function SetupScreen({ boats, onStart }: Props) {
   // --- the map: created once --------------------------------------------------------------
   useEffect(() => {
     if (!container.current) return
-    const map = createMap(container.current, [-3.5, 50.3], 8)
+    const map = createMap(container.current, [-4.25, 55], 5,
+      { minZoom: 4, maxBounds: [[UK_BOUNDS.west - 1, UK_BOUNDS.south - 0.5], [UK_BOUNDS.east + 1, UK_BOUNDS.north + 0.5]] })
     mapRef.current = map
     if (import.meta.env.DEV) Object.assign(window, { __map: map })   // for the browser test harness
     map.on('load', () => {
-      addLandLayers(map, 'world', { maxzoom: DETAIL_MIN_ZOOM })
+      addLandLayers(map, 'overview', { maxzoom: DETAIL_MIN_ZOOM })
       addLandLayers(map, 'detail', { minzoom: DETAIL_MIN_ZOOM })
       map.addSource('course', { type: 'geojson', data: EMPTY })
       map.addLayer({
         id: 'course-line', type: 'line', source: 'course',
         paint: { 'line-color': '#1b2430', 'line-width': 2, 'line-dasharray': [2, 2] },
       })
-      api.worldLand()
-        .then((geometry) => setLand(map, 'world', { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry }] }))
+      api.overviewLand()
+        .then((geometry) => setLand(map, 'overview', { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry }] }))
         .catch(() => {})
       loadDetail(map)
     })

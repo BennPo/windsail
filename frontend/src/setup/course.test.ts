@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blank, MAX_COURSE_DEG, MIN_LEG_NM, place, problem, spread, toDraft, toPoint, type Course } from './course'
+import { blank, inUk, MAX_COURSE_DEG, MIN_LEG_NM, place, problem, spread, toDraft, toPoint, type Course } from './course'
 
 const course = (start: [number, number] | null, marks: ([number, number] | null)[] = []): Course => ({
   start: start ? toDraft({ lat: start[0], lon: start[1] }) : blank(),
@@ -40,6 +40,26 @@ describe('place: where the next click goes', () => {
     const c = place(course(null, [[50.1, -3]]), { lat: 50, lon: -3 })
     expect(toPoint(c.start)?.lat).toBe(50)
     expect(c.marks).toHaveLength(1)
+  })
+})
+
+describe('the UK limit', () => {
+  it('knows the box: latitude 49 to 61, longitude -11 to 2.5', () => {
+    expect(inUk({ lat: 50.4, lon: -3.5 })).toBe(true)
+    expect(inUk({ lat: 49, lon: -11 })).toBe(true)
+    expect(inUk({ lat: 48.9, lon: -3 })).toBe(false)
+    expect(inUk({ lat: 61.1, lon: -3 })).toBe(false)
+    expect(inUk({ lat: 55, lon: 2.6 })).toBe(false)
+    expect(inUk({ lat: 55, lon: -11.1 })).toBe(false)
+  })
+  it('ignores a click outside it', () => {
+    const c = course(null)
+    expect(place(c, { lat: 40, lon: -3 })).toBe(c)
+    expect(toPoint(place(c, { lat: 50, lon: -3 }).start)).toEqual({ lat: 50, lon: -3 })
+  })
+  it('asks for a point typed outside it to be moved', () => {
+    expect(problem(course([40, -3], [[40.1, -3]]), {})).toMatch(/outside the UK/i)
+    expect(problem(course([50, -3], [[50.1, 5]]), {})).toMatch(/outside the UK/i)
   })
 })
 

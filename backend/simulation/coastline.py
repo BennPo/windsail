@@ -9,8 +9,14 @@ from shapely import affinity
 from shapely.geometry import LineString, Point
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "shoreline"
-GSHHG_DIR = DATA_DIR / "gshhg"   # raw GSHHG shapefiles (gitignored)
-CACHE_DIR = DATA_DIR / "cache"   # cropped 1 degree tiles live in cache/tiles (small, can be committed)
+SOURCE = DATA_DIR / "osm" / "uk_land.shp"   # OpenStreetMap land polygons cropped to the UK by scripts/build_uk_land.py
+CACHE_DIR = DATA_DIR / "cache"              # cropped 1 degree tiles live in cache/tiles
+UK_BBOX = (49.0, -11.0, 61.0, 2.5)          # (south, west, north, east): the only area WindSail covers. Keep in step with frontend/src/setup/course.ts
+
+
+def inside_uk(lat, lon):
+    south, west, north, east = UK_BBOX
+    return south <= lat <= north and west <= lon <= east
 
 
 class Coastline:
@@ -23,15 +29,18 @@ class Coastline:
         shapely.prepare(self.land)
 
     @classmethod
-    def for_region(cls, bbox, resolution="f", source_dir=GSHHG_DIR, cache_dir=CACHE_DIR):
-        """Land covering bbox = (south, west, north, east), anywhere on Earth.
+    def for_region(cls, bbox, source=SOURCE, cache_dir=CACHE_DIR):
+        """Land covering bbox = (south, west, north, east), which must lie inside the UK area (UK_BBOX).
 
-        The land comes from 1 degree tiles, each cropped once from the global GSHHG file and then cached as
-        GeoJSON, so a new region costs about a second and a repeated one is instant. The region's data area is
+        The land comes from 1 degree tiles, each cropped once from the OpenStreetMap land polygons and then cached
+        as GeoJSON, so a new region costs a few seconds and a repeated one is instant. The region's data area is
         exactly bbox, so it can match the wind data's area.
         """
         south, west, north, east = bbox
-        tiles = [land_tile(lat0, lon0, resolution, source_dir, cache_dir)
+        if not (inside_uk(south, west) and inside_uk(north, east)):
+            raise ValueError(f"Region {tuple(bbox)} is outside the supported area (the UK: south {UK_BBOX[0]}, west {UK_BBOX[1]}, "
+                             f"north {UK_BBOX[2]}, east {UK_BBOX[3]})")
+        tiles = [land_tile(lat0, lon0, source, cache_dir)
                  for lat0 in range(math.floor(south), max(math.ceil(north), math.floor(south) + 1))
                  for lon0 in range(math.floor(west), max(math.ceil(east), math.floor(west) + 1))]
         land = shapely.clip_by_rect(shapely.union_all(tiles), west, south, east, north)
@@ -89,13 +98,16 @@ class Coastline:
         return self._buffer_cache[clearance_nm]
 
 
-def land_tile(lat0, lon0, resolution="f", source_dir=GSHHG_DIR, cache_dir=CACHE_DIR):
-    """Land inside the 1 degree tile whose south-west corner is (lat0, lon0): from the cache, else cropped."""
-    source_dir, cache_dir = Path(source_dir), Path(cache_dir)
-    tile_file = cache_dir / "tiles" / f"{resolution}_{lat0}_{lon0}.geojson"
+def land_tile(lat0, lon0, source=SOURCE, cache_dir=CACHE_DIR):
+    """Land inside the 1 degree tile whose south-west corner is (lat0, lon0): from the cache, else cropped.
+
+    Tiles are named for their source (osm_...), so tiles made from some other data are never mistaken for these.
+    """
+    source, cache_dir = Path(source), Path(cache_dir)
+    tile_file = cache_dir / "tiles" / f"osm_{lat0}_{lon0}.geojson"
     if tile_file.exists():
         return shapely.from_geojson(tile_file.read_text())
-    land = _crop_tile(source_dir / resolution / f"GSHHS_{resolution}_L1.shp", lat0, lon0)
+    land = _crop_tile(source, lat0, lon0)
     tile_file.parent.mkdir(parents=True, exist_ok=True)
     tile_file.write_text(shapely.to_geojson(land))
     return land
@@ -114,9 +126,9 @@ def _record_boxes(shp_path):
     return np.array(boxes)
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=256)
 def _record_polygon(shp_path, index):
-    """One record as a shapely polygon. Cached because one huge polygon (Eurasia) serves many tiles."""
+    """One record as a shapely polygon. Cached because a piece of land often serves more than one tile."""
     import shapefile  # pyshp; only needed when a tile has to be built
 
     with shapefile.Reader(shp_path) as reader:
@@ -129,7 +141,8 @@ def _record_polygon(shp_path, index):
 def _crop_tile(shp_path, lat0, lon0):
     """Land of the 1 degree tile at (lat0, lon0): only the polygons whose bounding box touches it are read."""
     if not shp_path.exists():
-        raise FileNotFoundError(f"{shp_path} not found. Download GSHHG shapefiles into data/shoreline/gshhg/")
+        raise FileNotFoundError(f"{shp_path} not found. Put the OSM land polygons in data/shoreline/osm/land_polygons/ "
+                                f"and run scripts/build_uk_land.py")
     path = str(shp_path)
     boxes = _record_boxes(path)
     west, south, east, north = lon0, lat0, lon0 + 1, lat0 + 1

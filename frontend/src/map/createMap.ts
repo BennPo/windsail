@@ -12,13 +12,15 @@ export const LAND = '#e9dfb4'
 export const LAND_EDGE = '#b8a768'
 
 /** A map with no tiles, no fonts and no network: sea as the background, our own GeoJSON on top. */
-export function createMap(container: HTMLElement, center: [number, number], zoom: number): maplibregl.Map {
+export function createMap(container: HTMLElement, center: [number, number], zoom: number,
+  limits: { maxBounds?: maplibregl.LngLatBoundsLike; minZoom?: number } = {}): maplibregl.Map {
   const map = new maplibregl.Map({
     container,
     style: { version: 8, sources: {}, layers: [{ id: 'sea', type: 'background', paint: { 'background-color': SEA } }] },
     center,
     zoom,
-    minZoom: 1,
+    minZoom: limits.minZoom ?? 1,
+    maxBounds: limits.maxBounds,
     maxZoom: 17,
     dragRotate: false,
     pitchWithRotate: false,
@@ -30,7 +32,7 @@ export function createMap(container: HTMLElement, center: [number, number], zoom
   map.addControl(
     new maplibregl.AttributionControl({
       compact: true,
-      customAttribution: 'GSHHG · Open-Meteo.com (CC BY 4.0) · MapLibre',
+      customAttribution: '© OpenStreetMap contributors · Open-Meteo.com (CC BY 4.0) · MapLibre',
     }),
     'bottom-right',
   )

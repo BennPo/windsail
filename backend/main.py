@@ -11,12 +11,12 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 
 from schemas import CheckPointsRequest, CourseRequest
 from sessions import SessionStore
-from simulation.coastline import Coastline, land_tile
+from simulation.coastline import Coastline, UK_BBOX, inside_uk, land_tile
 from simulation.race import Race
 from simulation.wind import load_wind_field
 
 BOAT_POLARS = Path(__file__).parent / "simulation" / "boat_polars"
-WORLD_LAND = Path(__file__).resolve().parents[1] / "data" / "shoreline" / "world_land.geojson"
+OVERVIEW_LAND = Path(__file__).resolve().parents[1] / "data" / "shoreline" / "overview_land.geojson"
 MAX_COURSE_DEG = 1.5      # largest north-south or east-west spread of a course (about 90 nautical miles)
 AREA_MARGIN_DEG = 0.1     # the race area extends this far beyond the course
 AREA_SNAP_DEG = 0.1       # ...and is rounded outward to this grid, so nearby courses share one cached forecast
@@ -39,14 +39,20 @@ def _feature_collection(land):
     return '{"type":"FeatureCollection","features":[' + ("" if land.is_empty else feature) + "]}"
 
 
+def _require_inside_uk(points):
+    if not all(inside_uk(lat, lon) for lat, lon in points):
+        raise HTTPException(422, "Outside the supported area: WindSail covers the UK, Ireland and the Channel "
+                                 f"(latitude {UK_BBOX[0]} to {UK_BBOX[2]}, longitude {UK_BBOX[1]} to {UK_BBOX[3]})")
+
+
 def create_app(wind_loader=load_wind_field, coastline_loader=Coastline.for_region, tile_loader=land_tile,
-               now=time.time, tick=0.1, world_land=WORLD_LAND):
+               now=time.time, tick=0.1, overview_land=OVERVIEW_LAND):
     """Build the app. The loaders and the clock are parameters so tests can run without the network."""
     app = FastAPI(title="WindSail")
     app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                        allow_methods=["*"], allow_headers=["*"])
     app.state.wind_loader, app.state.coastline_loader, app.state.tile_loader = wind_loader, coastline_loader, tile_loader
-    app.state.now, app.state.tick, app.state.world_land = now, tick, world_land
+    app.state.now, app.state.tick, app.state.overview_land = now, tick, overview_land
     app.state.sessions, app.state.prepared_tiles = SessionStore(), {}
 
     def session_or_404(request: Request, race_id: str):
@@ -62,15 +68,17 @@ def create_app(wind_loader=load_wind_field, coastline_loader=Coastline.for_regio
         return [{"id": f.stem, "name": f.stem.replace("-", " ").title(), "image": f"/boats/{f.stem.lower()}.svg"}
                 for f in sorted(BOAT_POLARS.glob("*.csv"))]
 
-    @app.get("/api/world-land")
-    def world_land_layer(request: Request):
-        path = request.app.state.world_land
+    @app.get("/api/overview-land")
+    def overview_land_layer(request: Request):
+        path = request.app.state.overview_land
         if not Path(path).exists():
-            raise HTTPException(503, "World land layer missing: run scripts/build_world_land.py")
+            raise HTTPException(503, "Overview land layer missing: run scripts/build_overview_land.py")
         return FileResponse(path, media_type="application/geo+json")
 
     @app.get("/api/coastline/tile/{lat}/{lon}")
     def coastline_tile(request: Request, lat: int = PathParam(ge=-90, le=89), lon: int = PathParam(ge=-180, le=179)):
+        if not inside_uk(lat, lon):
+            return Response(_feature_collection(shapely.Polygon()), media_type="application/geo+json")   # no land data outside the UK
         try:
             land = request.app.state.tile_loader(lat, lon)
         except FileNotFoundError as error:
@@ -80,6 +88,7 @@ def create_app(wind_loader=load_wind_field, coastline_loader=Coastline.for_regio
     @app.post("/api/check-points")
     def check_points(body: CheckPointsRequest, request: Request):
         cache, answers = request.app.state.prepared_tiles, []
+        _require_inside_uk([(p.lat, p.lon) for p in body.points])
         for point in body.points:
             key = (int(np.floor(point.lat)), int(np.floor(point.lon)))
             if key not in cache:
@@ -100,6 +109,7 @@ def create_app(wind_loader=load_wind_field, coastline_loader=Coastline.for_regio
         if not (BOAT_POLARS / f"{body.boat_id}.csv").exists():
             raise HTTPException(404, f"Unknown boat '{body.boat_id}'")
         points = [(body.start.lat, body.start.lon)] + [(m.lat, m.lon) for m in body.marks]
+        _require_inside_uk(points)
         lats, lons = [p[0] for p in points], [p[1] for p in points]
         if max(lats) - min(lats) > MAX_COURSE_DEG or max(lons) - min(lons) > MAX_COURSE_DEG:
             raise HTTPException(422, f"Course too large: keep the start and marks within {MAX_COURSE_DEG} degrees "

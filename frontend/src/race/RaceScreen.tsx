@@ -15,12 +15,12 @@ import { ControlsPanel } from './ControlsPanel'
 import { turn } from './format'
 import { ResultsCard } from './ResultsCard'
 import { WindLegend } from './WindLegend'
+import { keySteerStep } from './steer'
 import { useRace } from './useRace'
 
 interface Props { race: RaceInfo; boat: BoatInfo; onNewCourse: () => void }
 
 const TRACK_COLOURS: Record<string, string> = { player: '#ff7a1a', computer: '#ffffff' }
-const STEER_RATE = 60          // degrees a second while an arrow key is held (15 with Shift)
 const SMOOTHING_S = 0.25       // the drawn boat glides to the latest position over about this long
 const HEADING_SEND_MS = 50     // at most 20 heading messages a second
 
@@ -52,6 +52,7 @@ export function RaceScreen({ race, onNewCourse }: Props) {
   const keys = useRef(new Set<string>())
   const shading = useRef<WindShading | null>(null)
   const streaks = useRef<WindStreaks | null>(null)
+  const [windRange, setWindRange] = useState<{ lo: number; hi: number } | null>(null)
   const [streaksOn, setStreaksOn] = useState(() => !reducedMotion())
 
   useEffect(() => { followRef.current = follow }, [follow])    // the frame loop reads it without re-rendering
@@ -128,7 +129,8 @@ export function RaceScreen({ race, onNewCourse }: Props) {
     let cancelled = false
     api.wind(race.race_id, windBucket * 600).then((grid) => {
       if (cancelled) return
-      shading.current?.update(grid)
+      const range = shading.current?.update(grid)
+      if (range) setWindRange(range)
       streaks.current?.setGrid(grid)
     }).catch(() => {})
     return () => { cancelled = true }
@@ -176,8 +178,7 @@ export function RaceScreen({ race, onNewCourse }: Props) {
 
         const left = keys.current.has('arrowleft') || keys.current.has('a'), right = keys.current.has('arrowright') || keys.current.has('d')
         if ((left !== right) && !s.done && !s.paused) {
-          const rate = keys.current.has('shift') ? STEER_RATE / 4 : STEER_RATE
-          steerTo((targetRef.current ?? 0) + (right ? 1 : -1) * rate * dt)
+          steerTo((targetRef.current ?? 0) + (right ? 1 : -1) * keySteerStep(s.scale, keys.current.has('shift'), dt))
         }
 
         const k = 1 - Math.exp(-dt / SMOOTHING_S)
@@ -251,7 +252,7 @@ export function RaceScreen({ race, onNewCourse }: Props) {
       />
       <Helm heading={me?.heading ?? 0} target={target} windFrom={me?.twd ?? null} windKn={me?.tws ?? null}
         beatAngle={me?.beat_angle ?? null} disabled={!state || state.done} onTarget={(d) => steerTo(d, true)} />
-      <WindLegend streaks={streaksOn} onStreaks={setStreaksOn} reducedMotion={reducedMotion()} />
+      <WindLegend range={windRange} streaks={streaksOn} onStreaks={setStreaksOn} reducedMotion={reducedMotion()} />
       {error && !results && (
         <div className="banner panel" role="alert">
           <p className="error">{error}</p>

@@ -34,5 +34,7 @@ coverage.xml
 Thumbs.db
 
 # Raw shoreline downloads (large; see README for sources)
-data/shoreline/gshhg/
 test/
+
+# OSM land polygons (worldwide download, about 1.3 GB)
+data/shoreline/osm/

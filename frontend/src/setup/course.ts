@@ -17,6 +17,13 @@ export function toPoint(d: Draft): Point | null {
   return { lat, lon }
 }
 
+/** The only area WindSail covers (the UK, Ireland, the Channel). Keep in step with UK_BBOX in backend/simulation/coastline.py. */
+export const UK_BOUNDS = { south: 49, west: -11, north: 61, east: 2.5 }
+
+export function inUk(p: Point): boolean {
+  return p.lat >= UK_BOUNDS.south && p.lat <= UK_BOUNDS.north && p.lon >= UK_BOUNDS.west && p.lon <= UK_BOUNDS.east
+}
+
 export const MAX_COURSE_DEG = 1.5   // keep in step with the API (backend/main.py)
 
 /** A buoy is rounded within ROUND_RADIUS_NM; legs must be at least 4 radii long. Keep in step with backend/simulation/race.py. */
@@ -39,6 +46,7 @@ export interface Course { start: Draft; marks: Draft[] }
 
 /** The next click goes to the start, then to the first empty buoy row, then to a new buoy. */
 export function place(course: Course, p: Point): Course {
+  if (!inUk(p)) return course
   const draft = toDraft(p)
   if (!toPoint(course.start)) return { ...course, start: draft }
   const empty = course.marks.findIndex((m) => !toPoint(m))
@@ -53,6 +61,7 @@ export function problem(course: Course, onLand: Record<string, boolean>): string
   if (course.marks.length === 0) return 'Add at least one buoy. The last buoy is the finish.'
   const marks = course.marks.map(toPoint)
   if (marks.some((m) => !m)) return 'Place every buoy, or remove the empty ones.'
+  if (![start, ...(marks as Point[])].every(inUk)) return 'A point is outside the UK area. Move it inside the map limits (latitude 49 to 61, longitude -11 to 2.5).'
   if (Object.values(onLand).some(Boolean)) return 'A point is on land. Move it into the water.'
   if (spread([start, ...(marks as Point[])]) > MAX_COURSE_DEG) {
     return `The course is too large. Keep every point within ${MAX_COURSE_DEG}° of the others (about 90 nautical miles).`

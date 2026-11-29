@@ -2,7 +2,7 @@ import type { FeatureCollection } from 'geojson'
 import { describe, expect, it } from 'vitest'
 import { coastLines, onTileEdge, type Coord } from './coast'
 import { buoyRings, ring } from './rings'
-import { WIND_MAX, windColour } from './windShading'
+import { MIN_SPAN, WIND_MAX, windColour, windRange } from './windShading'
 
 describe('windColour', () => {
   it('is pale in a calm and deep navy in a gale', () => {
@@ -20,6 +20,35 @@ describe('windColour', () => {
   it('gets darker as the wind rises', () => {
     const brightness = (kn: number) => windColour(kn).reduce((a, b) => a + b)
     for (let kn = 1; kn <= 30; kn++) expect(brightness(kn)).toBeLessThan(brightness(kn - 1))
+  })
+})
+
+describe('windRange', () => {
+  it('spans the speeds in the area, rounded out to whole knots', () => {
+    expect(windRange([6.2, 9.1, 11.7, 14.4, 12.0])).toEqual({ lo: 6, hi: 15 })
+  })
+  it('never shows less than the minimum span, centred on the wind', () => {
+    const { lo, hi } = windRange([10.0, 10.4, 9.8])
+    expect(hi - lo).toBe(MIN_SPAN)
+    expect(lo).toBeLessThan(10)
+    expect(hi).toBeGreaterThan(10.4)
+  })
+  it('does not go below calm', () => {
+    expect(windRange([0.5, 1.0]).lo).toBe(0)
+  })
+  it('makes a 2 to 3 knot difference a big step in colour', () => {
+    const { lo, hi } = windRange([8, 9, 10, 11])
+    const a = windColour(8, lo, hi), b = windColour(11, lo, hi)
+    const gap = Math.abs(a.reduce((x, y) => x + y) - b.reduce((x, y) => x + y))
+    expect(gap).toBeGreaterThan(80)                              // out of a possible ~550
+  })
+})
+
+describe('windColour over a range', () => {
+  it('puts the range ends at the palest and the deepest colour', () => {
+    expect(windColour(8, 8, 14)).toEqual(windColour(0))
+    expect(windColour(14, 8, 14)).toEqual(windColour(WIND_MAX))
+    expect(windColour(20, 8, 14)).toEqual(windColour(WIND_MAX))
   })
 })
 

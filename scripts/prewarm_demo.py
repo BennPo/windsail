@@ -1,7 +1,7 @@
 """Download and cache everything the Brixham demo course needs, so it also works with no internet.
 
 Run once while online, from the project root:  .venv/Scripts/python.exe scripts/prewarm_demo.py
-The wind goes into data/weather/ and the coastline tiles into data/shoreline/cache/tiles/ (commit both).
+The wind goes into data/weather/ and the coastline tiles into data/shoreline/cache/tiles/. Needs the UK land data (scripts/build_uk_land.py).
 """
 import sys
 from pathlib import Path

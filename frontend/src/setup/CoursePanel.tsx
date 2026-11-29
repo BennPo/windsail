@@ -43,7 +43,7 @@ export function CoursePanel({ boats, boatId, onBoat, course, onCourse, onLand, o
     <aside className="setup__panel" aria-label="Race setup">
       <header>
         <h1>WindSail</h1>
-        <p className="muted">Sail a real boat through real forecast wind on a real coastline, anywhere on Earth.</p>
+        <p className="muted">Sail a real boat through real forecast wind on a real coastline around the UK.</p>
       </header>
 
       <section aria-labelledby="boat-heading">

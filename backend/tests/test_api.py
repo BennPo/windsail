@@ -13,17 +13,25 @@ def test_boats_lists_every_polar_file_with_a_name_and_image(client):
     assert almyra["image"] == "/boats/almyra-evasion-28.svg"
 
 
-def test_world_land_is_served_as_geojson(client):
-    response = client.get("/api/world-land")
-    assert response.status_code == 200
-    assert response.json()["type"] in ("MultiPolygon", "Polygon", "FeatureCollection")
+def test_the_overview_land_is_served_as_geojson(data, tmp_path):
+    from fastapi.testclient import TestClient
+    from main import create_app
+
+    overview = tmp_path / "overview_land.geojson"
+    overview.write_text('{"type":"MultiPolygon","coordinates":[]}')
+    with TestClient(create_app(wind_loader=data.wind_loader, coastline_loader=data.coastline_loader,
+                               tile_loader=data.tile_loader, overview_land=overview)) as client:
+        response = client.get("/api/overview-land")
+        assert response.status_code == 200 and response.json()["type"] == "MultiPolygon"
+        overview.unlink()
+        assert client.get("/api/overview-land").status_code == 503      # not built yet: says how to build it
 
 
 def test_a_coastline_tile_is_served_as_geojson(client):
     tile = client.get("/api/coastline/tile/50/-3").json()
     assert tile["type"] == "FeatureCollection"
     assert [f["geometry"]["type"] for f in tile["features"]] == ["Polygon"]    # the island's north-east quarter
-    assert client.get("/api/coastline/tile/20/-3").json() == {"type": "FeatureCollection", "features": []}   # open sea
+    assert client.get("/api/coastline/tile/55/-9").json() == {"type": "FeatureCollection", "features": []}   # open sea
 
 
 def test_tile_coordinates_must_be_real_tiles(client):
@@ -31,11 +39,20 @@ def test_tile_coordinates_must_be_real_tiles(client):
     assert client.get("/api/coastline/tile/50/200").status_code == 422
 
 
+def test_outside_the_uk_there_is_no_land_to_serve(client):
+    assert client.get("/api/coastline/tile/20/-3").json() == {"type": "FeatureCollection", "features": []}
+
+
 def test_check_points_says_which_points_are_on_land(client):
     body = {"points": [{"lat": 50.0, "lon": -3.0}, {"lat": 50.05, "lon": -3.0},
                        {"lat": 50.005, "lon": -3.005}, {"lat": 50.005, "lon": -2.995}]}
     answer = client.post("/api/check-points", json=body).json()
     assert [p["on_land"] for p in answer["points"]] == [True, False, True, True]   # last two straddle a tile edge
+
+
+def test_check_points_refuses_points_outside_the_uk(client):
+    response = client.post("/api/check-points", json={"points": [{"lat": 50.05, "lon": -3.0}, {"lat": 40.0, "lon": -3.0}]})
+    assert response.status_code == 422 and "supported area" in response.text
 
 
 def test_check_points_rejects_impossible_coordinates(client):
@@ -80,7 +97,9 @@ def test_a_race_starts_at_the_current_forecast_hour_inside_the_data(client, data
     ({"start": {"lat": 95, "lon": 0}}, 422, None),
     ({"marks": [{"lat": 50.05, "lon": -3.0}]}, 422, "same point"),                    # mark on the start
     ({"marks": [{"lat": 52.0, "lon": -3.0}]}, 422, "too large"),                      # 2 degrees apart
-    ({"marks": [{"lat": 50.05, "lon": -2.9995}]}, 422, "too short"),                  # 0.02 nm from the start
+    ({"marks": [{"lat": 50.05, "lon": -2.9995}]}, 422, "too short"),
+    ({"start": {"lat": 40.0, "lon": -3.0}, "marks": [{"lat": 40.05, "lon": -3.0}]}, 422, "supported area"),   # Spain
+    ({"marks": [{"lat": 50.05, "lon": 3.0}]}, 422, "supported area"),                  # east of the box (and too large)                  # 0.02 nm from the start
 ])
 def test_bad_courses_are_rejected_with_a_message(client, body, status, message):
     payload = course()
@@ -103,7 +122,7 @@ def test_missing_wind_data_is_a_503_with_a_clear_message(client, data):
 
 def test_missing_coastline_data_is_a_503_with_a_clear_message(client):
     def missing(bbox):
-        raise FileNotFoundError("GSHHG shapefiles not found")
+        raise FileNotFoundError("UK land data not built")
 
     client.app.state.coastline_loader = missing
     response = client.post("/api/races", json=course())

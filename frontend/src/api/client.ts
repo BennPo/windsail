@@ -41,7 +41,7 @@ const post = (body: unknown): RequestInit => ({
 
 export const api = {
   boats: () => request<BoatInfo[]>('/api/boats'),
-  worldLand: () => request<Geometry>('/api/world-land'),
+  overviewLand: () => request<Geometry>('/api/overview-land'),
   tile: (lat: number, lon: number) => request<FeatureCollection>(`/api/coastline/tile/${lat}/${lon}`),
   checkPoints: (points: Point[]) =>
     request<{ points: { on_land: boolean }[] }>('/api/check-points', post({ points })),
