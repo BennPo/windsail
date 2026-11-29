@@ -46,10 +46,11 @@ class _Sailor:
 
 class Race:
     def __init__(self, start, marks, wind, boat_type="ALMYRA-EVASION-28", start_epoch=0.0, coastline=None,
-                 opponent=True, round_radius_nm=ROUND_RADIUS_NM, track_every=5, player=True):
+                 opponent=True, round_radius_nm=ROUND_RADIUS_NM, track_every=5, player=True, gusts=None):
         """start and marks are (lat, lon). wind(epoch, lat, lon) -> (wind_from, wind_kn, gust_kn).
 
         player: a boat steered with set_player_heading. opponent: a computer boat. At least one is needed.
+        gusts: a gusts.GustField made for this race alone (it is stepped with the race), or None for no gusts.
         """
         if not (player or opponent):
             raise ValueError("A race needs at least one boat")
@@ -57,6 +58,8 @@ class Race:
         self.round_radius_nm = round_radius_nm
         self._check_course(coastline)
         self._wind, self.boat_type, self.start_epoch = wind, boat_type, start_epoch
+        self._gusts = gusts
+        self._felt = gusts.felt if gusts is not None else wind     # the wind a boat feels, gusts included
         self.coastline, self.track_every = coastline, track_every
         self.t = 0                    # whole seconds of race time
         self._carry = 0.0             # fraction of a second not yet simulated
@@ -97,7 +100,8 @@ class Race:
     def snapshot(self):
         return {"t": self.t, "epoch": self.start_epoch + self.t, "done": self.done,
                 "marks_total": len(self.marks),
-                "boats": {name: self._boat_state(s) for name, s in self._sailors.items()}}
+                "boats": {name: self._boat_state(s) for name, s in self._sailors.items()},
+                "gusts": self._gusts.patches() if self._gusts is not None else []}
 
     def results(self):
         return {name: {"status": s.status, "reason": s.reason,
@@ -149,18 +153,20 @@ class Race:
 
     def _sample_wind(self, s):
         try:
-            return self._wind(self.start_epoch + self.t, s.boat.lat, s.boat.lon)
+            return self._felt(self.start_epoch + self.t, s.boat.lat, s.boat.lon)
         except ValueError:
             return None
 
     def _tick(self):
-        now = self.t + DT
+        now, epoch = self.t + DT, self.start_epoch + self.t
+        if self._gusts is not None:
+            self._gusts.step(epoch, DT)        # once per step, before the boats move: the same gusts for every boat
         for name, s in self._sailors.items():
             if s.status != "sailing":
                 continue
             boat = s.boat
             try:
-                s.wind = self._wind(self.start_epoch + self.t, boat.lat, boat.lon)
+                s.wind = self._felt(epoch, boat.lat, boat.lon)
             except ValueError as error:
                 s.status, s.reason = "out_of_area", str(error)
                 continue

@@ -3,9 +3,12 @@ import time
 from contextlib import contextmanager
 
 import pytest
+from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from api_helpers import SEA_START, new_race
+from api_helpers import SEA_START, T0, FakeData, new_race
+from main import create_app
+from simulation.wind import WindField
 
 
 @contextmanager
@@ -168,6 +171,46 @@ def test_restarting_begins_the_same_race_again_from_time_zero(client):
         first = ws.receive_json()
     assert (first["t"], first["done"], first["scale"]) == (0, False, 1)
     assert first["boats"]["player"]["status"] == "sailing"
+
+
+class GustyData(FakeData):
+    """The fake forecast with 20 kn gusts over the 10 kn wind."""
+
+    def wind_loader(self, bbox, hours):
+        self.wind_requests.append((bbox, hours))
+        south, west, north, east = bbox
+        speed, direction, gust = [[self.wind_kn] * hours], [[self.wind_from] * hours], [[2 * self.wind_kn] * hours]
+        return WindField([(south + north) / 2], [(west + east) / 2], T0, 3600, speed, direction, gust, bbox)
+
+
+@pytest.fixture
+def gusty_client():
+    data = GustyData()
+    app = create_app(wind_loader=data.wind_loader, coastline_loader=data.coastline_loader,
+                     tile_loader=data.tile_loader, now=data.clock, tick=0.01)
+    with TestClient(app) as client:
+        yield client
+
+
+def test_state_messages_carry_the_live_gusts(client, gusty_client):
+    with live(client, new_race(client)["race_id"]) as ws:
+        assert ws.receive_json()["gusts"] == []                       # no forecast gusts: no gust patches
+    with live(gusty_client, new_race(gusty_client)["race_id"]) as ws:
+        gusts = ws.receive_json()["gusts"]
+    assert len(gusts) > 50 and set(gusts[0]) == {"lat", "lon", "radius_nm", "kn"}
+
+
+def test_racing_again_brings_the_same_gusts_and_another_race_different_ones(gusty_client):
+    race = new_race(gusty_client)
+    with live(gusty_client, race["race_id"]) as ws:
+        first = ws.receive_json()["gusts"]
+        ws.send_json({"type": "speed", "scale": 300})
+        receive_until(ws, lambda m: is_state(m) and m["t"] > 30)
+    gusty_client.post(f"/api/races/{race['race_id']}/restart")
+    with live(gusty_client, race["race_id"]) as ws:
+        assert ws.receive_json()["gusts"] == first
+    with live(gusty_client, new_race(gusty_client)["race_id"]) as ws:
+        assert ws.receive_json()["gusts"] != first
 
 
 def test_connecting_to_a_finished_race_reports_its_results_at_once(client):

@@ -60,7 +60,12 @@ export interface RaceState {
   tracks: Record<string, LatLon[]>
   scale: number
   paused: boolean
+  /** the live gust patches, drifting with the wind */
+  gusts: Gust[]
 }
+
+/** A gust patch: its centre, its radius in nautical miles and the wind speed at its centre right now (knots). */
+export interface Gust { lat: number; lon: number; radius_nm: number; kn: number }
 
 export interface BoatResult {
   status: BoatStatus

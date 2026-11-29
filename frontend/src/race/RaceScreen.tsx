@@ -5,11 +5,12 @@ import { api } from '../api/client'
 import type { Speed } from '../api/live'
 import type { BoatInfo, RaceInfo } from '../api/types'
 import { createMap, EMPTY, setGeoJSON } from '../map/createMap'
+import { gustFeatures } from '../map/gusts'
 import { addBoatIcons } from '../map/icons'
 import { attachLand } from '../map/landTiles'
 import { makeMarker, pinElement, updatePin } from '../map/markers'
 import { buoyRings } from '../map/rings'
-import { WindShading } from '../map/windShading'
+import { WIND_MAX, WindShading } from '../map/windShading'
 import { WindStreaks } from '../map/windStreaks'
 import { Helm } from './Helm'
 import { ControlsPanel } from './ControlsPanel'
@@ -24,6 +25,7 @@ interface Props { race: RaceInfo; boat: BoatInfo; onNewCourse: () => void }
 const TRACK_COLOURS: Record<string, string> = { player: '#ff7a1a', computer: '#ffffff' }
 const SMOOTHING_S = 0.25       // the drawn boat glides to the latest position over about this long
 const HEADING_SEND_MS = 50     // at most 20 heading messages a second
+const FIRST_LAND_LAYER = 'overview-fill'   // attachLand's lowest layer: the gusts go just under it
 
 interface Drawn { lat: number; lon: number; heading: number }
 
@@ -85,6 +87,8 @@ export function RaceScreen({ race, onNewCourse }: Props) {
     map.on('load', async () => {
       shading.current = new WindShading(map, race.bbox)       // under the land, so it is added first
       detachLand = attachLand(map)                            // land everywhere, also past the race area
+      map.addSource('gusts', { type: 'geojson', data: EMPTY })  // above the wind shading, below the land
+      map.addLayer({ id: 'gusts', type: 'fill', source: 'gusts', paint: { 'fill-color': ['get', 'colour'], 'fill-opacity': ['get', 'opacity'] } }, FIRST_LAND_LAYER)
       map.addSource('course', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: points.map((p) => [p.lon, p.lat]) } } })
       map.addLayer({ id: 'course-line', type: 'line', source: 'course', paint: { 'line-color': '#1b2430', 'line-width': 2, 'line-opacity': 0.7, 'line-dasharray': [2, 2] } })
       map.addSource('rings', { type: 'geojson', data: buoyRings(course.marks, race.round_radius_nm) })
@@ -139,6 +143,13 @@ export function RaceScreen({ race, onNewCourse }: Props) {
     if (!mapReady) return
     if (streaksOn) streaks.current?.start(); else streaks.current?.stop()
   }, [mapReady, streaksOn])
+
+  // --- the gusts: redrawn with every state, in the colours the legend shows (still drawn under reduced motion) ----
+  const gusts = state?.gusts
+  useEffect(() => {
+    if (!mapReady || !gusts || !mapRef.current) return
+    setGeoJSON(mapRef.current, 'gusts', gustFeatures(gusts, windRange ?? { lo: 0, hi: WIND_MAX }, race.bbox))
+  }, [mapReady, gusts, windRange, race.bbox])
 
   // --- keyboard --------------------------------------------------------------------------
   useEffect(() => {

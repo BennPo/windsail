@@ -5,6 +5,7 @@ Sail a real boat through real forecast wind, on a real coastline around the UK, 
 Pick a start and some buoys on a map of the UK, Ireland and the Channel (latitude 49 to 61, longitude -11 to 2.5). WindSail downloads the Open-Meteo wind forecast for that area, crops the
 coastline, and puts you at the helm. The boat's speed comes from a real ORC polar, so it slows head to wind, tacks, and
 runs aground if you steer it into land. The sea is shaded darker where the wind is stronger.
+Gusts drift across the water with the wind, as darker patches of sea, and both boats feel them.
 
 This is an educational simulation, not a tool for real navigation. See [WindSail_MVP.md](WindSail_MVP.md) for the plan.
 

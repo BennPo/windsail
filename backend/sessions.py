@@ -4,8 +4,10 @@ import json
 import math
 import time
 import uuid
+import zlib
 from collections import OrderedDict
 
+from simulation.gusts import GustField
 from simulation.race import Race
 
 MAX_SESSIONS = 20            # the oldest session is dropped beyond this
@@ -24,8 +26,10 @@ class RaceSession:
         self.race = self._new_race()
 
     def _new_race(self):
+        """A fresh race. Its gusts are seeded from the race id, so racing again brings the same gusts."""
+        gusts = GustField(self.wind.at, self.bbox, zlib.crc32(self.id.encode()), self.start_epoch)
         return Race(self.start, self.marks, self.wind.at, self.boat_id, self.start_epoch, self.coastline,
-                    opponent=self.opponent)
+                    opponent=self.opponent, gusts=gusts)
 
     def restart(self):
         """The same course and the same weather, from the beginning."""
