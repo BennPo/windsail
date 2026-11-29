@@ -18,6 +18,8 @@ export interface RaceInfo {
   race_id: string
   boat_id: string
   opponent: boolean
+  /** A buoy counts as rounded when a boat passes within this many nautical miles. */
+  round_radius_nm: number
   start_epoch: number
   bbox: BBox
   course: { start: Point; marks: Point[] }

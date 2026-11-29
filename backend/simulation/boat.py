@@ -37,7 +37,7 @@ def polar_speed(polar, twa):
 class Boat:
     """Boat state. Steered only through a target heading, so a human or an autopilot can drive it."""
 
-    def __init__(self, lat, lon, heading=0.0, turn_rate=6.0, tau=40.0):
+    def __init__(self, lat, lon, heading=0.0, turn_rate=6.0, tau=5.0):
         self.lat, self.lon = lat, lon
         self.heading = heading % 360
         self.turn_rate = turn_rate  # deg/s

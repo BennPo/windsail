@@ -1,6 +1,7 @@
 import type { FeatureCollection } from 'geojson'
 import { describe, expect, it } from 'vitest'
 import { coastLines, onTileEdge, type Coord } from './coast'
+import { buoyRings, ring } from './rings'
 import { WIND_MAX, windColour } from './windShading'
 
 describe('windColour', () => {
@@ -52,5 +53,22 @@ describe('coastLines', () => {
   })
   it('gives no lines for land that is all clip edge', () => {
     expect(lines(coastLines(square, () => true))).toEqual([])
+  })
+})
+
+describe('ring', () => {
+  const centre = { lat: 50, lon: -3 }
+  const nm = (a: number[], b: number[]) => {
+    const dLat = (a[1] - b[1]) * 60, dLon = (a[0] - b[0]) * 60 * Math.cos((50 * Math.PI) / 180)
+    return Math.hypot(dLat, dLon)
+  }
+
+  it('is closed, with every corner one radius from the centre', () => {
+    const [outline] = ring(centre, 0.015).geometry.coordinates
+    expect(outline[0]).toEqual(outline[outline.length - 1])
+    for (const corner of outline) expect(nm(corner, [centre.lon, centre.lat])).toBeCloseTo(0.015, 4)
+  })
+  it('makes one ring per buoy', () => {
+    expect(buoyRings([centre, { lat: 50.1, lon: -3 }], 0.015).features).toHaveLength(2)
   })
 })

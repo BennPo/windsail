@@ -1,12 +1,12 @@
 # Single-leg race runner: a thin wrapper over race.Race for scripts and tests
 
 from .coastline import Coastline
-from .race import Race, polar_for  # noqa: F401  (polar_for is re-exported for callers of this module)
+from .race import ROUND_RADIUS_NM, Race, polar_for  # noqa: F401  (polar_for is re-exported for callers of this module)
 from .wind import load_wind_field
 
 
 def run_race(start, finish, wind, boat_type="ALMYRA-EVASION-28", start_epoch=0.0,
-             player_heading=None, max_seconds=6 * 3600, finish_radius_nm=0.1, coastline=None):
+             player_heading=None, max_seconds=6 * 3600, finish_radius_nm=ROUND_RADIUS_NM, coastline=None):
     """Sail the autopilot boat from start to finish, optionally against a fixed-heading player boat.
 
     The player boat is only included when player_heading is given. The computer boat is always included.

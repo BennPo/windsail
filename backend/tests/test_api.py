@@ -1,5 +1,6 @@
 import pytest
 
+from simulation.race import ROUND_RADIUS_NM
 from api_helpers import SEA_MARK, SEA_START, T0, course, new_race
 
 
@@ -50,6 +51,7 @@ def test_creating_a_race_returns_its_id_area_and_course(client, data):
     assert (south, west, north, east) == pytest.approx((49.9, -3.1, 50.2, -2.8))   # the course plus 0.1 deg, snapped out to 0.1 deg
     assert race["course"] == {"start": {"lat": 50.05, "lon": -3.0}, "marks": [{"lat": 50.05, "lon": -2.995}]}
     assert race["boat_id"] == "ALMYRA-EVASION-28" and race["opponent"] is False
+    assert race["round_radius_nm"] == ROUND_RADIUS_NM                                   # so the map can draw the zone
     assert data.wind_requests[0][1] == 48 and data.wind_requests[0][0] == pytest.approx(tuple(race["bbox"]))
 
 
@@ -78,6 +80,7 @@ def test_a_race_starts_at_the_current_forecast_hour_inside_the_data(client, data
     ({"start": {"lat": 95, "lon": 0}}, 422, None),
     ({"marks": [{"lat": 50.05, "lon": -3.0}]}, 422, "same point"),                    # mark on the start
     ({"marks": [{"lat": 52.0, "lon": -3.0}]}, 422, "too large"),                      # 2 degrees apart
+    ({"marks": [{"lat": 50.05, "lon": -2.9995}]}, 422, "too short"),                  # 0.02 nm from the start
 ])
 def test_bad_courses_are_rejected_with_a_message(client, body, status, message):
     payload = course()

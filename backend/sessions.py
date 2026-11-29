@@ -32,7 +32,7 @@ class RaceSession:
         self.race, self.scale, self.paused = self._new_race(), 1, False
 
     def description(self):
-        return {"race_id": self.id, "boat_id": self.boat_id, "opponent": self.opponent,
+        return {"race_id": self.id, "boat_id": self.boat_id, "opponent": self.opponent, "round_radius_nm": self.race.round_radius_nm,
                 "start_epoch": self.start_epoch, "bbox": list(self.bbox),
                 "course": {"start": {"lat": self.start[0], "lon": self.start[1]},
                           "marks": [{"lat": lat, "lon": lon} for lat, lon in self.marks]}}

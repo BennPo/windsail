@@ -3,6 +3,7 @@ from shapely.geometry import box
 
 from simulation.coastline import Coastline
 from simulation.controls import distance_nm
+from simulation.race import ROUND_RADIUS_NM
 from simulation.simulator import polar_for, run_race
 from simulation.wind import WindField, constant_wind
 
@@ -49,7 +50,7 @@ def test_tracks_start_at_the_start_and_grow_every_tick():
 def test_beam_reach_race_takes_about_distance_over_speed():
     start, finish = (50.0, -3.0), (50.0, -2.85)
     result = run_race(start, finish, constant_wind(WIND_FROM_NORTH, 10))
-    sailed_nm = distance_nm(*start, *finish) - 0.1          # finishes on entering the 0.1 nm circle
+    sailed_nm = distance_nm(*start, *finish) - ROUND_RADIUS_NM   # finishes on entering the rounding circle
     steady_seconds = sailed_nm / 5.67 * 3600                # steady 5.67 kn beam reach
     elapsed = result["finish_time"]["computer"]
     assert steady_seconds < elapsed < steady_seconds + 150  # plus time spent accelerating and turning
@@ -68,7 +69,7 @@ def test_a_beat_needs_tacking_and_a_boat_pointed_straight_at_the_finish_never_ar
     start, finish = (50.0, -3.0), (50.15, -3.0)             # 9 nm dead upwind
     result = run_race(start, finish, constant_wind(WIND_FROM_NORTH, 10), player_heading=0)
     vmg_max = 4.53 * 0.7096                                 # beat speed x cos(44.9 deg) = 3.21 kn
-    best_possible = (distance_nm(*start, *finish) - 0.1) / vmg_max * 3600
+    best_possible = (distance_nm(*start, *finish) - ROUND_RADIUS_NM) / vmg_max * 3600
     assert result["finish_time"]["player"] is None
     assert best_possible < result["finish_time"]["computer"] < 1.25 * best_possible
     assert result["tacks"] >= 2
@@ -83,9 +84,14 @@ def test_max_seconds_ends_the_race_before_the_finish():
     assert result["stopped"] == {}
 
 
-def test_a_race_that_starts_inside_the_finish_circle_ends_immediately():
-    result = run_race((50.0, -3.0), (50.0, -3.0005), constant_wind(WIND_FROM_NORTH, 10))   # about 0.02 nm away
-    assert result["finish_time"]["computer"] == 1     # rounded during the first one-second step
+def test_a_finish_almost_on_top_of_the_start_is_refused():
+    with pytest.raises(ValueError, match="too short"):
+        run_race((50.0, -3.0), (50.0, -3.0005), constant_wind(WIND_FROM_NORTH, 10))   # about 0.02 nm away
+
+
+def test_a_race_that_starts_just_outside_the_short_leg_limit_finishes_quickly():
+    result = run_race((50.0, -3.0), (50.0, -3.0025), constant_wind(WIND_FROM_NORTH, 10))   # about 0.1 nm away
+    assert 0 < result["finish_time"]["computer"] < 120
 
 
 def test_identical_start_and_finish_is_rejected_with_a_clear_error():

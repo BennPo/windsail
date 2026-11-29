@@ -329,3 +329,49 @@ def test_a_race_can_have_only_the_computer_boat():
 def test_a_race_needs_at_least_one_boat():
     with pytest.raises(ValueError, match="at least one boat"):
         Race(START, [EAST_MARK], WIND_FROM_NORTH, player=False, opponent=False)
+
+
+# --- T6: a small rounding zone ------------------------------------------------------------------
+
+from simulation.race import ROUND_RADIUS_NM
+
+
+def test_a_buoy_is_rounded_by_passing_within_about_thirty_metres():
+    assert 0.01 <= ROUND_RADIUS_NM <= 0.02
+    assert east_race().round_radius_nm == ROUND_RADIUS_NM
+
+
+def test_a_pass_just_outside_the_zone_does_not_round_the_buoy():
+    # Sail due east past a mark that lies north of the track by twice the zone: it must not count.
+    offset_deg = 2 * ROUND_RADIUS_NM / 60
+    mark = (50.0 + offset_deg, -2.9)
+    race = Race(START, [mark], WIND_FROM_NORTH, opponent=False)
+    race.set_player_heading(90)
+    race.advance(3600)
+    assert race.snapshot()["boats"]["player"]["lon"] > -2.9              # sailed right past it
+    assert race.results()["player"]["marks_rounded"] == 0
+
+
+def test_a_pass_just_inside_the_zone_rounds_the_buoy():
+    offset_deg = 0.5 * ROUND_RADIUS_NM / 60
+    race = Race(START, [(50.0 + offset_deg, -2.9)], WIND_FROM_NORTH, opponent=False)
+    race.set_player_heading(90)
+    race.advance(3600)
+    assert race.results()["player"]["status"] == "finished"
+
+
+def test_a_leg_shorter_than_a_few_zones_is_refused():
+    too_short = (50.0, -3.0 + 2 * ROUND_RADIUS_NM / 60 / 0.64)           # about two zone radii away
+    with pytest.raises(ValueError, match="too short"):
+        Race(START, [too_short], WIND_FROM_NORTH, opponent=False)
+    with pytest.raises(ValueError, match="Mark 2 .*too short"):
+        Race(START, [(50.1, -3.0), (50.1, -3.0 + 2 * ROUND_RADIUS_NM / 60 / 0.64), (50.2, -3.0)],
+             WIND_FROM_NORTH, opponent=False)
+
+
+def test_the_computer_still_rounds_every_buoy_with_the_small_zone_even_beating_to_windward():
+    marks = [(50.05, -3.0), (50.05, -2.95)]                              # first leg is dead upwind
+    race = Race(START, marks, WIND_FROM_NORTH, opponent=True)
+    race.advance(6 * 3600)
+    computer = race.results()["computer"]
+    assert computer["status"] == "finished" and computer["marks_rounded"] == 2

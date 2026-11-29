@@ -7,9 +7,10 @@ import type { BoatInfo, RaceInfo } from '../api/types'
 import { addLandLayers, createMap, EMPTY, setGeoJSON, setLand } from '../map/createMap'
 import { addBoatIcons } from '../map/icons'
 import { makeMarker, pinElement, updatePin } from '../map/markers'
+import { buoyRings } from '../map/rings'
 import { WindShading } from '../map/windShading'
 import { WindStreaks } from '../map/windStreaks'
-import { Compass } from './Compass'
+import { Helm } from './Helm'
 import { ControlsPanel } from './ControlsPanel'
 import { turn } from './format'
 import { ResultsCard } from './ResultsCard'
@@ -85,6 +86,9 @@ export function RaceScreen({ race, onNewCourse }: Props) {
       map.addLayer({ id: 'area-line', type: 'line', source: 'area', paint: { 'line-color': '#1b2430', 'line-opacity': 0.35, 'line-width': 1.5, 'line-dasharray': [4, 3] } })
       map.addSource('course', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: points.map((p) => [p.lon, p.lat]) } } })
       map.addLayer({ id: 'course-line', type: 'line', source: 'course', paint: { 'line-color': '#1b2430', 'line-width': 2, 'line-opacity': 0.7, 'line-dasharray': [2, 2] } })
+      map.addSource('rings', { type: 'geojson', data: buoyRings(course.marks, race.round_radius_nm) })
+      map.addLayer({ id: 'rings-fill', type: 'fill', source: 'rings', paint: { 'fill-color': '#e8590c', 'fill-opacity': 0.18 } })
+      map.addLayer({ id: 'rings-line', type: 'line', source: 'rings', paint: { 'line-color': '#e8590c', 'line-width': 1.5, 'line-opacity': 0.9 } })
       for (const name of Object.keys(TRACK_COLOURS)) {
         map.addSource(`track-${name}`, { type: 'geojson', data: EMPTY })
         map.addLayer({ id: `track-${name}-casing`, type: 'line', source: `track-${name}`, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0a2f5f', 'line-width': 5, 'line-opacity': 0.5 } })
@@ -115,7 +119,7 @@ export function RaceScreen({ race, onNewCourse }: Props) {
       streaks.current?.destroy(); streaks.current = null; shading.current = null
       map.remove(); mapRef.current = null; setMapReady(false)
     }
-  }, [race.race_id, course, west, south, east, north, race.bbox])
+  }, [race.race_id, race.round_radius_nm, course, west, south, east, north, race.bbox])
 
   // --- the wind: shade the sea and steer the streaks, refreshed every 10 minutes of race time ----
   const windBucket = Math.floor((state?.epoch ?? race.start_epoch) / 600)
@@ -239,14 +243,14 @@ export function RaceScreen({ race, onNewCourse }: Props) {
     <div className="race">
       <div ref={container} className="map" aria-label="Race map" />
       <ControlsPanel
-        state={state} target={target} follow={follow}
-        onTarget={(d) => steerTo(d, true)}
+        state={state} follow={follow}
         onSpeed={(s: Speed) => live.current?.speed(s)}
         onPause={() => live.current?.pause()} onResume={() => live.current?.resume()}
         onFollow={() => setFollow((f) => !f)} onWholeCourse={wholeCourse}
         onReset={again} onEnd={() => live.current?.end()}
       />
-      <Compass windFrom={me?.twd ?? null} windKn={me?.tws ?? null} />
+      <Helm heading={me?.heading ?? 0} target={target} windFrom={me?.twd ?? null} windKn={me?.tws ?? null}
+        beatAngle={me?.beat_angle ?? null} disabled={!state || state.done} onTarget={(d) => steerTo(d, true)} />
       <WindLegend streaks={streaksOn} onStreaks={setStreaksOn} reducedMotion={reducedMotion()} />
       {error && !results && (
         <div className="banner panel" role="alert">

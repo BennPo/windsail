@@ -1,13 +1,10 @@
 import { SPEEDS, type Speed } from '../api/live'
 import type { RaceState } from '../api/types'
-import { HeadingDial } from './HeadingDial'
 import { clock, compassPoint, degrees3, forecastTime, turn } from './format'
 
 interface Props {
   state: RaceState | null
-  target: number
   follow: boolean
-  onTarget: (degrees: number) => void
   onSpeed: (speed: Speed) => void
   onPause: () => void
   onResume: () => void
@@ -26,7 +23,7 @@ function Stat({ label, value, unit }: { label: string; value: string; unit?: str
   )
 }
 
-export function ControlsPanel({ state, target, follow, onTarget, onSpeed, onPause, onResume, onFollow, onWholeCourse, onReset, onEnd }: Props) {
+export function ControlsPanel({ state, follow, onSpeed, onPause, onResume, onFollow, onWholeCourse, onReset, onEnd }: Props) {
   const me = state?.boats.player
   const rival = state?.boats.computer
   const racing = !!state && !state.done
@@ -40,14 +37,6 @@ export function ControlsPanel({ state, target, follow, onTarget, onSpeed, onPaus
         <p className="num" aria-live="off">{state ? clock(state.t) : '0:00:00'}</p>
       </header>
       {state && <p className="label">Forecast wind for {forecastTime(state.epoch)}</p>}
-
-      <HeadingDial
-        heading={me?.heading ?? 0} target={target} windFrom={me?.twd ?? null} beatAngle={me?.beat_angle ?? null}
-        disabled={!racing} onTarget={onTarget}
-      />
-      <p className="controls__target label">
-        Steering {degrees3(target)}. Use <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd>, hold <kbd>Shift</kbd> for fine steering.
-      </p>
 
       {me && (
         <dl className="stats">

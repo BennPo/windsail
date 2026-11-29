@@ -11,6 +11,8 @@ from .boat import Boat, get_boat_polar
 from .controls import bearing_to, distance_nm, get_twa, segment_distance_nm, wrap_angle
 
 DT = 1.0  # physics step in seconds
+ROUND_RADIUS_NM = 0.015   # a buoy is rounded by passing within this (about 28 m: a few boat lengths)
+MIN_LEG_RADII = 4         # a leg must be at least this many rounding radii long, or a buoy would be on top of the last
 
 
 @lru_cache(maxsize=None)
@@ -44,7 +46,7 @@ class _Sailor:
 
 class Race:
     def __init__(self, start, marks, wind, boat_type="ALMYRA-EVASION-28", start_epoch=0.0, coastline=None,
-                 opponent=True, round_radius_nm=0.05, track_every=5, player=True):
+                 opponent=True, round_radius_nm=ROUND_RADIUS_NM, track_every=5, player=True):
         """start and marks are (lat, lon). wind(epoch, lat, lon) -> (wind_from, wind_kn, gust_kn).
 
         player: a boat steered with set_player_heading. opponent: a computer boat. At least one is needed.
@@ -52,9 +54,10 @@ class Race:
         if not (player or opponent):
             raise ValueError("A race needs at least one boat")
         self.start, self.marks = tuple(start), [tuple(m) for m in marks]
+        self.round_radius_nm = round_radius_nm
         self._check_course(coastline)
         self._wind, self.boat_type, self.start_epoch = wind, boat_type, start_epoch
-        self.coastline, self.round_radius_nm, self.track_every = coastline, round_radius_nm, track_every
+        self.coastline, self.track_every = coastline, track_every
         self.t = 0                    # whole seconds of race time
         self._carry = 0.0             # fraction of a second not yet simulated
         heading = bearing_to(*self.start, *self.marks[0])
@@ -118,6 +121,9 @@ class Race:
         for (_, a), (label, b) in zip(points, points[1:]):
             if a == b:
                 raise ValueError(f"{label} is the same point as the one before it")
+            if distance_nm(*a, *b) < MIN_LEG_RADII * self.round_radius_nm:
+                raise ValueError(f"{label} is too short a leg from the point before it: "
+                                 f"keep buoys at least {MIN_LEG_RADII * self.round_radius_nm:.2f} nautical miles apart")
         if coastline is not None:
             for label, point in points:
                 if coastline.is_land(*point):

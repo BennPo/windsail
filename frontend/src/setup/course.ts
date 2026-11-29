@@ -19,6 +19,16 @@ export function toPoint(d: Draft): Point | null {
 
 export const MAX_COURSE_DEG = 1.5   // keep in step with the API (backend/main.py)
 
+/** A buoy is rounded within ROUND_RADIUS_NM; legs must be at least 4 radii long. Keep in step with backend/simulation/race.py. */
+export const MIN_LEG_NM = 0.06
+
+/** Straight-line distance in nautical miles, good enough for the short legs this is used on. */
+export function legNm(a: Point, b: Point): number {
+  const dLat = (b.lat - a.lat) * 60
+  const dLon = (b.lon - a.lon) * 60 * Math.cos((((a.lat + b.lat) / 2) * Math.PI) / 180)
+  return Math.hypot(dLat, dLon)
+}
+
 export function spread(points: Point[]): number {
   if (points.length < 2) return 0
   const lats = points.map((p) => p.lat), lons = points.map((p) => p.lon)
@@ -46,6 +56,13 @@ export function problem(course: Course, onLand: Record<string, boolean>): string
   if (Object.values(onLand).some(Boolean)) return 'A point is on land. Move it into the water.'
   if (spread([start, ...(marks as Point[])]) > MAX_COURSE_DEG) {
     return `The course is too large. Keep every point within ${MAX_COURSE_DEG}° of the others (about 90 nautical miles).`
+  }
+  const points = [start, ...(marks as Point[])]
+  for (let i = 1; i < points.length; i++) {
+    if (legNm(points[i - 1], points[i]) < MIN_LEG_NM) {
+      const name = i === points.length - 1 ? 'The finish' : `Buoy ${i}`
+      return `${name} is too close to the point before it. Keep buoys at least ${MIN_LEG_NM} nautical miles apart.`
+    }
   }
   return null
 }

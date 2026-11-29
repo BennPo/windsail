@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blank, MAX_COURSE_DEG, place, problem, spread, toDraft, toPoint, type Course } from './course'
+import { blank, MAX_COURSE_DEG, MIN_LEG_NM, place, problem, spread, toDraft, toPoint, type Course } from './course'
 
 const course = (start: [number, number] | null, marks: ([number, number] | null)[] = []): Course => ({
   start: start ? toDraft({ lat: start[0], lon: start[1] }) : blank(),
@@ -60,6 +60,12 @@ describe('problem: why a course cannot start yet', () => {
     expect(problem(course([50, -3], [[50 + MAX_COURSE_DEG + 0.1, -3]]), sea)).toMatch(/too large/i)
     expect(problem(course([50, -3], [[50, -3 + MAX_COURSE_DEG + 0.1]]), sea)).toMatch(/too large/i)
     expect(problem(course([50, -3], [[50 + MAX_COURSE_DEG, -3]]), sea)).toBeNull()
+  })
+  it('refuses a buoy too close to the point before it, naming the minimum', () => {
+    expect(problem(course([50, -3], [[50.0005, -3]]), sea)).toMatch(/too close/i)           // about 0.03 nm
+    expect(problem(course([50, -3], [[50.1, -3], [50.1, -3.0005]]), sea)).toMatch(/too close/i)
+    expect(problem(course([50, -3], [[50 + (MIN_LEG_NM * 0.9) / 60, -3]]), sea)).toMatch(/0\.06 nautical/)
+    expect(problem(course([50, -3], [[50 + (MIN_LEG_NM * 1.1) / 60, -3]]), sea)).toBeNull()
   })
   it('accepts a good course', () => {
     expect(problem(course([50.44, -3.52], [[50.35, -3.45], [50.45, -3.5]]), sea)).toBeNull()
