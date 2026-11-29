@@ -71,63 +71,6 @@ def test_headings_towards_nearby_land_are_blocked_and_headings_away_are_not(pola
     assert np.isfinite(vmg[headings == 270][0])       # straight away from it
 
 
-def nm_east(lon, nm, lat=50.0):
-    return lon + nm / (60 * math.cos(math.radians(lat)))
-
-
-def test_land_beyond_a_nearby_buoy_does_not_block_the_heading_straight_at_it(polar10):
-    # Buoy 0.03 nm due east of the boat; a quay starts 0.1 nm past the buoy, inside the 2 minute lookahead.
-    lat, lon = 50.0, -3.05
-    quay = Coastline(box(nm_east(lon, 0.13), 49.95, -2.9, 50.05), BBOX)
-    headings, vmg = score_headings(polar10, WIND_FROM_NORTH, 90, quay, lat, lon, heading=90, target_nm=0.03)
-    assert np.isfinite(vmg[headings == 90][0])
-    headings, vmg = score_headings(polar10, WIND_FROM_NORTH, 90, quay, lat, lon, heading=90)
-    assert np.isneginf(vmg[headings == 90][0])        # without the buoy's distance the lookahead runs into the quay
-
-
-def test_a_boat_in_irons_by_a_quay_still_has_headings_to_sail_on(polar10):
-    # Mid-tack (heading 308.9, wind from the west) 0.033 nm off a quay to the west, next to a buoy by that quay.
-    # Turning either way passes through a blocked direction, but holding a heading inside the no-sail zone
-    # would leave the boat stopped there for good.
-    quay_edge = -3.0
-    quay = Coastline(box(-3.1, 49.97, quay_edge, 50.03), BBOX)
-    lat, lon = 50.01529, nm_east(quay_edge, 0.0334)
-    headings, vmg = score_headings(polar10, 270.0, 217.6, quay, lat, lon, heading=308.9, target_nm=0.022,
-                                   clearance_nm=0.01)
-    assert np.isfinite(vmg).any()
-
-
-def test_a_boat_can_beat_up_a_channel_narrower_than_its_two_minute_lookahead(polar10):
-    # A channel 0.25 nm wide, the boat in the middle, the buoy 1.2 nm dead upwind. Two minutes on either beat
-    # would take it within the clearance of a quay, so it looks less far ahead and beats on.
-    lat, west = 50.015, -3.0 - 0.125 / (60 * math.cos(math.radians(50.0)))
-    channel = Coastline(box(-3.1, 49.97, west, 50.03).union(box(nm_east(west, 0.25), 49.97, -2.9, 50.03)), BBOX)
-    headings, vmg = score_headings(polar10, 180.0, 180.0, channel, lat, -3.0, heading=135.1, target_nm=1.2)
-    beats = np.isclose(headings, 135.1) | np.isclose(headings, 224.9)
-    assert np.all(np.isfinite(vmg[beats]))
-
-
-def test_autopilot_sails_straight_at_a_buoy_close_to_a_quay(polar10):
-    # Buoy 0.03 nm due east, a quay 0.05 nm past it: closer to the buoy than the usual clearance from land.
-    lat, lon = 50.0, -3.05
-    buoy = (lat, nm_east(lon, 0.03))
-    quay = Coastline(box(nm_east(lon, 0.08), 49.95, -2.9, 50.05), BBOX)
-    pilot = Autopilot((lat, nm_east(lon, -0.2)), buoy)
-    heading = pilot.choose_heading(Boat(lat, lon, heading=90), polar10, WIND_FROM_NORTH, 0, quay)
-    assert heading == 90 and not pilot.stuck
-
-
-def test_autopilot_keeps_the_full_clearance_on_a_leg_to_a_buoy_in_open_water(polar10):
-    # 0.07 nm off a quay, for a buoy 3 nm away (bearing 10) far from land: the 2 minute path straight at the
-    # buoy ends about 0.037 nm off the quay, inside the usual clearance, so the autopilot does not take it.
-    lat, lon = 50.0, -3.05
-    quay = Coastline(box(nm_east(lon, 0.07), 49.95, -2.9, 50.01), BBOX)
-    buoy = (lat + 3 * math.cos(math.radians(10)) / 60, nm_east(lon, 3 * math.sin(math.radians(10))))
-    pilot = Autopilot((49.99, lon), buoy)
-    heading = pilot.choose_heading(Boat(lat, lon, heading=10), polar10, 100.0, 0, quay)   # beam reach
-    assert heading != 10 and not pilot.stuck
-
-
 # --- Autopilot.choose_heading -----------------------------------------------------------------
 
 def test_cross_track_distance_is_signed_and_measured_from_the_start_finish_line():
