@@ -63,6 +63,11 @@ def create_app(wind_loader=load_wind_field, coastline_loader=Coastline.for_regio
 
     # --- reference data ---------------------------------------------------------------------
 
+    @app.get("/")
+    def root():
+        return {"name": "WindSail API", "docs": "/docs",
+                "hint": "This is the API. The app is the frontend: run `npm run dev` in `frontend/`."}
+
     @app.get("/api/boats")
     def boats():
         return [{"id": f.stem, "name": f.stem.replace("-", " ").title(), "image": f"/boats/{f.stem.lower()}.svg"}

@@ -1,6 +1,6 @@
 # WindSail: tasks still to do
 
-Done so far (not listed below): T2 wind colours, T4 turning cause found, T5 compass merged with the steering dial, T6 smaller buoy zone, the OpenStreetMap coastline and the UK-only limit (the data part of T1). Full background for the older tasks is in `TEMP_TASKS.md`.
+Done so far (not listed below): T2 wind colours, T4 turning cause found, T5 compass merged with the steering dial, T6 smaller buoy zone, the OpenStreetMap coastline and the UK-only limit (the data part of T1). Older details are in git history.
 
 ## A. New problems and notes
 
@@ -47,11 +47,11 @@ Once the steering rate is put back (A1), the cause found earlier applies again a
 Random gust patches that drift with the wind over the water. Each gust's speed is random between the normal wind speed and the forecast gust speed at that spot (never below the wind, never above the gust). Open question: a uniform random value, or weighted towards the normal wind so strong gusts are rare, and whether a patch rises and fades. The same gusts for the player and the computer (a seeded random generator, one shared field, advanced in `Race`). Draw them on the map, and the boat feels them through the polar. Tests: patches move at the wind speed, repeat from a seed, are identical for both boats, and every gust speed stays between the wind and the gust speed.
 
 ### Small leftovers from earlier
-- A friendly message at the API's `/` address (it returns "not found" now).
-- Check for a stray root `main.py` and `uv.lock`, and decide whether to keep them.
-- The `test/` line in `.gitignore` may no longer be needed.
+- DONE: a friendly message at the API's `/` address.
+- DONE: no stray root `main.py`; `uv.lock` kept, and `pyproject.toml` now lists the same packages as `requirements.txt`.
+- DONE: removed the `test/` line from `.gitignore`.
 - Delete `data/shoreline/osm/land_polygons/` (1.3 GB) when no longer needed. `uk_land.shp` is all the app uses.
-- Delete `TEMP_TASKS.md` once this file replaces it.
+- DONE: deleted `TEMP_TASKS.md`.
 
 ## Suggested order
 A1 (quick) then T9 (the computer is broken in harbours) then T1, T7 and T8 as one planned piece of work, then A3 (online, after grilling), then T3. A2 and A4 when wanted.

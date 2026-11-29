@@ -6,6 +6,15 @@ from api_helpers import SEA_MARK, SEA_START, T0, course, new_race
 
 # --- reference data ---------------------------------------------------------------------------
 
+def test_the_api_root_says_what_it_is_and_points_to_the_docs_and_the_frontend(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["name"] == "WindSail API"
+    assert body["docs"] == "/docs"
+    assert "npm run dev" in body["hint"]
+
+
 def test_boats_lists_every_polar_file_with_a_name_and_image(client):
     boats = client.get("/api/boats").json()
     almyra = next(b for b in boats if b["id"] == "ALMYRA-EVASION-28")

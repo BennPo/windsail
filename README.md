@@ -69,7 +69,7 @@ Nearby courses share the same cached area, because the race area is rounded outw
 ## Tests
 
 ```bash
-.venv/Scripts/python.exe -m pytest        # 235 backend tests: physics, wind, coastline, autopilot, API, live race
+.venv/Scripts/python.exe -m pytest        # 236 backend tests: physics, wind, coastline, autopilot, API, live race
 cd frontend && npm test                   # 49 frontend tests: course building, formatting, wind colours, coast outlines
 ```
 

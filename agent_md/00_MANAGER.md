@@ -43,8 +43,13 @@ unclear. You never push, never touch `main`, never delete anything under `data/`
 | 3 | `agent_md/03_T9_harbour_autopilot.md` | opus | `Fix computer boat in harbours: shorter lookahead` |
 | 4 | `agent_md/04_T7_map_past_area.md` | opus | `Draw sea and land past the race area` |
 | 5 | `agent_md/05_T3_gusts.md` | opus | `Add drifting gusts shared by both boats` |
+| 6 | `agent_md/06_REVIEW.md` | opus | `Fix errors found in overnight review` (only if the reviewer changed files) |
 
 T9 runs before T3 because both touch `backend/simulation/race.py`, and the gusts should build on the fixed autopilot.
+Task 6 is the review agent: it runs last, once, over everything on the branch (see section 3a).
+
+**Restarting:** if you are started again after an interruption (for example a usage limit), run `git log --oneline main..overnight`
+and skip every task whose commit message is already there. Never redo a committed task.
 
 ## 3. For each task
 1. Record the starting point: `git rev-parse HEAD` and `git status --porcelain` (the untracked files that already exist).
@@ -64,10 +69,20 @@ T9 runs before T3 because both touch `backend/simulation/race.py`, and the gusts
    Confirm the tree matches the starting commit, write why in the report, and move on to the next task.
 6. Never let one task's failure stop the night: always continue with the next task.
 
+## 3a. The review (task 6)
+After task 5 (and even if some tasks were reverted), start the review agent with the Agent tool, `model` opus, and this prompt:
+> You are the WindSail review agent. Read `agent_md/COMMON.md`, then `agent_md/06_REVIEW.md`, and follow it exactly.
+> Do not commit. Finish with `agent_md/reports/REVIEW.md` and a short summary.
+
+Then check its work like any other task (changes stay small and local, all checks pass). If it changed files and all checks
+pass, commit them with the message in the table. If its fixes break checks, restore only the review agent's changes (as in
+step 3.5) and keep its findings in `REVIEW.md` for the user. Never start a second review.
+
 ## 4. At the end
 Write `agent_md/reports/SUMMARY.md` for the user to read in the morning:
 - For each task: committed or reverted, the commit hash, the test counts, and the decisions or warnings from its report.
 - The final test counts and that `npm run build` passes.
+- The review result: confirmed errors fixed, problems not fixed (with severity), unconfirmed concerns (from `REVIEW.md`).
 - Anything that needs the user (for example a decision a task agent had to guess).
 - Remind the user: the work is on the local branch `overnight` (not pushed); review with `git log main..overnight` and
   `git diff main..overnight`, and merge when happy.
