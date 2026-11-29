@@ -178,7 +178,7 @@ export function RaceScreen({ race, onNewCourse }: Props) {
 
         const left = keys.current.has('arrowleft') || keys.current.has('a'), right = keys.current.has('arrowright') || keys.current.has('d')
         if ((left !== right) && !s.done && !s.paused) {
-          steerTo((targetRef.current ?? 0) + (right ? 1 : -1) * keySteerStep(s.scale, keys.current.has('shift'), dt))
+          steerTo((targetRef.current ?? 0) + (right ? 1 : -1) * keySteerStep(keys.current.has('shift'), dt))
         }
 
         const k = 1 - Math.exp(-dt / SMOOTHING_S)

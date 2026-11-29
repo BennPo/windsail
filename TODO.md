@@ -5,6 +5,7 @@ Done so far (not listed below): T2 wind colours, T4 turning cause found, T5 comp
 ## A. New problems and notes
 
 ### A1. Steering is too fast at high time speeds (change back)
+DONE: `keySteerStep(fine, realSeconds)` in `steer.ts` is a fixed 60 degrees per real second (15 with Shift), at every time speed.
 The fix for T4 made the arrow keys turn the steering target by an amount that grows with the time speed (`frontend/src/race/steer.ts`). It feels fine at first, but at ×60 and ×300 the target spins too fast to control.
 - Decision: go back to one steering speed for all time speeds, as it was before (a fixed 60 degrees per real second, 15 with Shift, set in `RaceScreen.tsx`).
 - Side effect to accept: the original T4 effect comes back. At ×10 and above the target moves slowly compared with the boat, so the computer can seem to turn faster than the player. The user is happy with this for now.
