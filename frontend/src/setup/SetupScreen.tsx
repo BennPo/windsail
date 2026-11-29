@@ -2,14 +2,13 @@ import type { Feature } from 'geojson'
 import * as maplibregl from 'maplibre-gl'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api/client'
-import type { BoatInfo, FeatureCollection, Point, RaceInfo } from '../api/types'
-import { addLandLayers, createMap, EMPTY, onTileEdge, setGeoJSON, setLand } from '../map/createMap'
+import type { BoatInfo, Point, RaceInfo } from '../api/types'
+import { createMap, EMPTY, setGeoJSON } from '../map/createMap'
+import { attachLand } from '../map/landTiles'
 import { makeMarker, pinElement, type MarkerKind, updatePin } from '../map/markers'
 import { blank, type Course, type Draft, place, problem, toDraft, toPoint, UK_BOUNDS } from './course'
 import { CoursePanel } from './CoursePanel'
 
-const DETAIL_MIN_ZOOM = 7          // below this the simplified overview land is shown; from here the full-resolution tiles
-const MAX_TILES_PER_VIEW = 16
 const BRIXHAM_DEMO: Course = {      // a short course in Tor Bay whose cached data makes the offline demo work
   start: toDraft({ lat: 50.44, lon: -3.52 }),
   marks: [toDraft({ lat: 50.35, lon: -3.45 }), toDraft({ lat: 50.45, lon: -3.5 })],
@@ -30,8 +29,6 @@ export function SetupScreen({ boats, onStart }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const markers = useRef(new Map<string, maplibregl.Marker>())
-  const tiles = useRef(new Map<string, FeatureCollection>())
-  const loadingTiles = useRef(new Set<string>())
 
   // The pins as the map shows them: only points that are valid numbers.
   const pins = useMemo<Pin[]>(() => {
@@ -61,48 +58,19 @@ export function SetupScreen({ boats, onStart }: Props) {
       { minZoom: 4, maxBounds: [[UK_BOUNDS.west - 1, UK_BOUNDS.south - 0.5], [UK_BOUNDS.east + 1, UK_BOUNDS.north + 0.5]] })
     mapRef.current = map
     if (import.meta.env.DEV) Object.assign(window, { __map: map })   // for the browser test harness
+    let detachLand = () => {}
     map.on('load', () => {
-      addLandLayers(map, 'overview', { maxzoom: DETAIL_MIN_ZOOM })
-      addLandLayers(map, 'detail', { minzoom: DETAIL_MIN_ZOOM })
+      detachLand = attachLand(map)
       map.addSource('course', { type: 'geojson', data: EMPTY })
       map.addLayer({
         id: 'course-line', type: 'line', source: 'course',
         paint: { 'line-color': '#1b2430', 'line-width': 2, 'line-dasharray': [2, 2] },
       })
-      api.overviewLand()
-        .then((geometry) => setLand(map, 'overview', { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry }] }))
-        .catch(() => {})
-      loadDetail(map)
     })
-    map.on('moveend', () => loadDetail(map))
     map.on('click', (event) => setCourse((c) => place(c, { lat: event.lngLat.lat, lon: event.lngLat.lng })))
     const markerMap = markers.current
-    return () => { markerMap.forEach((m) => m.remove()); markerMap.clear(); map.remove(); mapRef.current = null }
+    return () => { detachLand(); markerMap.forEach((m) => m.remove()); markerMap.clear(); map.remove(); mapRef.current = null }
   }, [])
-
-  /** Load the full-resolution tiles that cover the view, once each, once zoomed in far enough. */
-  function loadDetail(map: maplibregl.Map) {
-    if (map.getZoom() < DETAIL_MIN_ZOOM || !map.getSource('detail')) return
-    const b = map.getBounds()
-    const keys: [number, number][] = []
-    for (let lat = Math.floor(b.getSouth()); lat <= Math.floor(b.getNorth()); lat++) {
-      for (let lon = Math.floor(b.getWest()); lon <= Math.floor(b.getEast()); lon++) keys.push([lat, lon])
-    }
-    if (keys.length > MAX_TILES_PER_VIEW) return
-    for (const [lat, lon] of keys) {
-      const key = `${lat}/${lon}`
-      if (tiles.current.has(key) || loadingTiles.current.has(key)) continue
-      loadingTiles.current.add(key)
-      api.tile(lat, lon)
-        .then((tile) => {
-          tiles.current.set(key, tile)
-          const features = [...tiles.current.values()].flatMap((t) => t.features)
-          setLand(map, 'detail', { type: 'FeatureCollection', features }, onTileEdge)
-        })
-        .catch(() => {})
-        .finally(() => loadingTiles.current.delete(key))
-    }
-  }
 
   // --- pins and the course line follow the course -----------------------------------------
   useEffect(() => {

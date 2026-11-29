@@ -2,7 +2,39 @@ import type { FeatureCollection } from 'geojson'
 import { describe, expect, it } from 'vitest'
 import { coastLines, onTileEdge, type Coord } from './coast'
 import { buoyRings, ring } from './rings'
-import { MIN_SPAN, WIND_MAX, windColour, windRange } from './windShading'
+import { EDGE_BAND, edgeAlpha, MIN_SPAN, WIND_MAX, windColour, windRange } from './windShading'
+
+describe('edgeAlpha', () => {
+  const n = 48
+  it('is fully opaque in the middle of the grid', () => {
+    expect(edgeAlpha(24, 24, n, n, EDGE_BAND)).toBe(1)
+    expect(edgeAlpha(12, 30, n, n, EDGE_BAND)).toBe(1)
+  })
+  it('is clear on the outermost cells', () => {
+    for (let i = 0; i < n; i++) {
+      expect(edgeAlpha(0, i, n, n, EDGE_BAND)).toBe(0)
+      expect(edgeAlpha(n - 1, i, n, n, EDGE_BAND)).toBe(0)
+      expect(edgeAlpha(i, 0, n, n, EDGE_BAND)).toBe(0)
+      expect(edgeAlpha(i, n - 1, n, n, EDGE_BAND)).toBe(0)
+    }
+  })
+  it('rises inward from the edge, strictly within the band', () => {
+    const across = Array.from({ length: n / 2 }, (_, i) => edgeAlpha(i, 24, n, n, EDGE_BAND))
+    for (let i = 1; i < across.length; i++) expect(across[i]).toBeGreaterThanOrEqual(across[i - 1])
+    expect(across[1]).toBeGreaterThan(0)
+    expect(across[3]).toBeGreaterThan(across[2])
+    expect(across[3]).toBeLessThan(1)
+  })
+  it('is the same from every side', () => {
+    for (let i = 0; i < n; i++) {
+      expect(edgeAlpha(i, 20, n, n, EDGE_BAND)).toBeCloseTo(edgeAlpha(n - 1 - i, 20, n, n, EDGE_BAND), 12)
+      expect(edgeAlpha(20, i, n, n, EDGE_BAND)).toBeCloseTo(edgeAlpha(i, 20, n, n, EDGE_BAND), 12)
+    }
+  })
+  it('fades a corner more than the middle of a side', () => {
+    expect(edgeAlpha(3, 3, n, n, EDGE_BAND)).toBeLessThan(edgeAlpha(3, 24, n, n, EDGE_BAND))
+  })
+})
 
 describe('windColour', () => {
   it('is pale in a calm and deep navy in a gale', () => {

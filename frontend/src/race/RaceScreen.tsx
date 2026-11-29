@@ -1,11 +1,12 @@
-import type { Feature, FeatureCollection } from 'geojson'
+import type { Feature } from 'geojson'
 import * as maplibregl from 'maplibre-gl'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api/client'
 import type { Speed } from '../api/live'
 import type { BoatInfo, RaceInfo } from '../api/types'
-import { addLandLayers, createMap, EMPTY, setGeoJSON, setLand } from '../map/createMap'
+import { createMap, EMPTY, setGeoJSON } from '../map/createMap'
 import { addBoatIcons } from '../map/icons'
+import { attachLand } from '../map/landTiles'
 import { makeMarker, pinElement, updatePin } from '../map/markers'
 import { buoyRings } from '../map/rings'
 import { WindShading } from '../map/windShading'
@@ -80,11 +81,10 @@ export function RaceScreen({ race, onNewCourse }: Props) {
     if (import.meta.env.DEV) Object.assign(window, { __map: map })   // for the browser test harness
     const markers = pins.current
 
+    let detachLand = () => {}
     map.on('load', async () => {
       shading.current = new WindShading(map, race.bbox)       // under the land, so it is added first
-      addLandLayers(map, 'land')
-      map.addSource('area', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[west, south], [east, south], [east, north], [west, north], [west, south]] } } })
-      map.addLayer({ id: 'area-line', type: 'line', source: 'area', paint: { 'line-color': '#1b2430', 'line-opacity': 0.35, 'line-width': 1.5, 'line-dasharray': [4, 3] } })
+      detachLand = attachLand(map)                            // land everywhere, also past the race area
       map.addSource('course', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: points.map((p) => [p.lon, p.lat]) } } })
       map.addLayer({ id: 'course-line', type: 'line', source: 'course', paint: { 'line-color': '#1b2430', 'line-width': 2, 'line-opacity': 0.7, 'line-dasharray': [2, 2] } })
       map.addSource('rings', { type: 'geojson', data: buoyRings(course.marks, race.round_radius_nm) })
@@ -111,11 +111,10 @@ export function RaceScreen({ race, onNewCourse }: Props) {
       map.fitBounds(bounds, { padding: { top: 90, bottom: 90, left: window.innerWidth <= 820 ? 40 : 400, right: 90 }, duration: 0, maxZoom: 14 })
       streaks.current = new WindStreaks(map, container.current!)
       setMapReady(true)
-      api.coastline(race.race_id).then((land: FeatureCollection) =>
-        setLand(map, 'land', land, (a, b) => (a[0] === b[0] && (a[0] === west || a[0] === east)) || (a[1] === b[1] && (a[1] === south || a[1] === north)))).catch(() => {})
     })
     map.on('dragstart', () => setFollow(false))   // the player took the camera
     return () => {
+      detachLand()
       markers.forEach((m) => m.remove()); markers.length = 0
       streaks.current?.destroy(); streaks.current = null; shading.current = null
       map.remove(); mapRef.current = null; setMapReady(false)

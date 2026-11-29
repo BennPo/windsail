@@ -29,6 +29,7 @@ The user wants to be able to change the demo race. If it can be done by hand, no
 - Start the setup view zoomed in, and consider a hint when the player pans toward the edge of the UK area.
 
 ### T7. Keep drawing sea and land past the race area
+DONE: the race map loads land like the setup map (shared `map/landTiles.ts`: overview zoomed out, 1 degree tiles zoomed in) everywhere, the dashed box is gone, and the wind shading and streaks fade out over the outer 15% of the box (`edgeAlpha`).
 During a race the map stops at the race box: land stops, the dashed outline shows, and the wind shading ends. Keep drawing the sea and land past the box. Only the wind shading and the streaks should stop there. Use the 1 degree land tiles around the view. Choose what the edge of the wind colour looks like (fade out, or a faint dashed line).
 
 ### T8. Smaller race boxes, loaded as the boat nears the edge

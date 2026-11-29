@@ -37,7 +37,21 @@ export function windColour(kn: number, lo = 0, hi = WIND_MAX): [number, number, 
   return WIND_RAMP[WIND_RAMP.length - 1][1]
 }
 
-const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'   // a 1 x 1 transparent picture
+/** How much of the grid, on each side, the wind colour and the streaks fade out over towards the edge of the race area. */
+export const EDGE_BAND = 0.15
+
+const smoothstep = (t: number) => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x) }
+
+/**
+ * How opaque to draw the wind at grid position (ix, iy) of an nx by ny grid (fractions allowed): 1 inside,
+ * easing to 0 on the outermost cells over the outer `band` of the grid on each side.
+ */
+export function edgeAlpha(ix: number, iy: number, nx: number, ny: number, band: number): number {
+  const fade = (i: number, n: number) => smoothstep(Math.min(i, n - 1 - i) / (band * (n - 1)))
+  return fade(ix, nx) * fade(iy, ny)
+}
+
+const BLANK ='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'   // a 1 x 1 transparent picture
 
 /** The sea shaded by wind speed: a picture laid over the race area, under the land. */
 export class WindShading {
@@ -50,7 +64,10 @@ export class WindShading {
     map.addLayer({ id: 'wind', type: 'raster', source: 'wind', paint: { 'raster-opacity': 0.92, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, beforeLayer)
   }
 
-  /** Paint a grid (northern row first) as one pixel per grid cell, stretching the colours over its own range of wind. Returns that range. */
+  /**
+   * Paint a grid (northern row first) as one pixel per grid cell, stretching the colours over its own range of wind
+   * and fading them out towards the edge (see edgeAlpha). Returns that range.
+   */
   update(grid: WindGrid): { lo: number; hi: number } {
     const range = windRange(grid.speed)
     const canvas = document.createElement('canvas')
@@ -60,7 +77,8 @@ export class WindShading {
     const image = context.createImageData(grid.nx, grid.ny)
     grid.speed.forEach((kn, i) => {
       const [r, g, b] = windColour(kn, range.lo, range.hi)
-      image.data.set([r, g, b, 255], i * 4)
+      const alpha = edgeAlpha(i % grid.nx, Math.floor(i / grid.nx), grid.nx, grid.ny, EDGE_BAND)
+      image.data.set([r, g, b, Math.round(alpha * 255)], i * 4)
     })
     context.putImageData(image, 0, 0)
     const source = this.map.getSource('wind') as maplibregl.ImageSource | undefined
