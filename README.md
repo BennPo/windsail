@@ -1,13 +1,10 @@
 # WindSail
 
-Sail a real boat through real forecast wind, on a real coastline around the UK, and race a computer sailor.
+Race a computer sailor around the UK coast in a real boat, using the actual wind forecast.
 
-Pick a start and some buoys on a map of the UK, Ireland and the Channel (latitude 49 to 61, longitude -11 to 2.5). WindSail downloads the Open-Meteo wind forecast for that area, crops the
-coastline, and puts you at the helm. The boat's speed comes from a real ORC polar, so it slows head to wind, tacks, and
-runs aground if you steer it into land. The sea is shaded darker where the wind is stronger.
-Gusts drift across the water with the wind, as darker patches of sea, and both boats feel them.
+Pick a start and some buoys on a map of the UK, Ireland and the Channel
 
-This is an educational simulation, not a tool for real navigation. See [WindSail_MVP.md](WindSail_MVP.md) for the plan.
+Darker sea means stronger wind. Gusts drift across the water as darker patches, and both boats sail through the same ones.
 
 ## Run it
 
@@ -34,7 +31,7 @@ cd frontend
 npm run dev
 ```
 
-Open the address Vite prints (usually http://localhost:5173). Set `VITE_API_TARGET` if the API is somewhere else.
+Open the address Vite prints. Set `VITE_API_TARGET` if the API is somewhere else.
 
 ### Controls
 
@@ -58,7 +55,7 @@ The last buoy is the finish. Buoys are rounded in order: pass through the orange
 
 ### The offline demo
 
-The **Brixham demo** button fills in a short course in Tor Bay, Devon. To make it work with no internet, run this once
+The **Falmouth demo** button fills in a basic seven-point course off Falmouth, Cornwall. To make it work with no internet, run this once
 while online and keep the `data/` folder:
 
 ```bash

@@ -9,9 +9,12 @@ import { makeMarker, pinElement, type MarkerKind, updatePin } from '../map/marke
 import { blank, type Course, type Draft, place, problem, toDraft, toPoint, UK_BOUNDS } from './course'
 import { CoursePanel } from './CoursePanel'
 
-const BRIXHAM_DEMO: Course = {      // a short course in Tor Bay whose cached data makes the offline demo work
-  start: toDraft({ lat: 50.44, lon: -3.52 }),
-  marks: [toDraft({ lat: 50.35, lon: -3.45 }), toDraft({ lat: 50.45, lon: -3.5 })],
+const FALMOUTH_DEMO: Course = {     // a basic course off Falmouth; run scripts/prewarm_demo.py to cache its data for offline use
+  start: toDraft({ lat: 50.15659, lon: -5.05092 }),
+  marks: [
+    toDraft({ lat: 50.15753, lon: -5.05015 }), toDraft({ lat: 50.15705, lon: -5.04853 }), toDraft({ lat: 50.15783, lon: -5.04121 }),
+    toDraft({ lat: 50.15341, lon: -5.03607 }), toDraft({ lat: 50.14765, lon: -5.03483 }), toDraft({ lat: 50.13778, lon: -5.03206 }),
+  ],
 }
 
 interface Props { boats: BoatInfo[]; onStart: (race: RaceInfo, boat: BoatInfo) => void }
@@ -117,9 +120,11 @@ export function SetupScreen({ boats, onStart }: Props) {
   const blocker = problem(course, landNow)
 
   function useDemo() {
-    setCourse(BRIXHAM_DEMO)
+    setCourse(FALMOUTH_DEMO)
     setError(null)
-    mapRef.current?.fitBounds([[-3.62, 50.3], [-3.38, 50.5]], { padding: 80, duration: 600 })
+    const pts = [FALMOUTH_DEMO.start, ...FALMOUTH_DEMO.marks].map(toPoint).filter((p) => p !== null)
+    const lons = pts.map((p) => p.lon), lats = pts.map((p) => p.lat)
+    mapRef.current?.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 80, duration: 600, maxZoom: 14 })
   }
 
   async function start() {

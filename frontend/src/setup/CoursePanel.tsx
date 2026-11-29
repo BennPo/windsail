@@ -71,7 +71,7 @@ export function CoursePanel({ boats, boatId, onBoat, course, onCourse, onLand, o
           <button className="btn btn--secondary" onClick={() => onCourse((c) => ({ ...c, marks: [...c.marks, blank()] }))}>
             Add buoy
           </button>
-          <button className="btn btn--secondary" onClick={onDemo}>Brixham demo</button>
+          <button className="btn btn--secondary" onClick={onDemo}>Falmouth demo</button>
         </div>
         <p className="label">Buoys are rounded in order. The last buoy is the finish.</p>
       </section>
