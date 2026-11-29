@@ -70,7 +70,7 @@ def create_app(wind_loader=load_wind_field, coastline_loader=Coastline.for_regio
 
     @app.get("/api/boats")
     def boats():
-        return [{"id": f.stem, "name": f.stem.replace("-", " ").title(), "image": f"/boats/{f.stem.lower()}.svg"}
+        return [{"id": f.stem, "name": f.stem.replace("-", " ").title(), "image": f"/boats/{f.stem.lower()}.jpg"}
                 for f in sorted(BOAT_POLARS.glob("*.csv"))]
 
     @app.get("/api/overview-land")

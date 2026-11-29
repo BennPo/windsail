@@ -20,7 +20,7 @@ def test_boats_lists_every_polar_file_with_a_name_and_image(client):
     boats = client.get("/api/boats").json()
     almyra = next(b for b in boats if b["id"] == "ALMYRA-EVASION-28")
     assert almyra["name"] == "Almyra Evasion 28"
-    assert almyra["image"] == "/boats/almyra-evasion-28.svg"
+    assert almyra["image"] == "/boats/almyra-evasion-28.jpg"
 
 
 def test_the_overview_land_is_served_as_geojson(data, tmp_path):
